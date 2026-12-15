@@ -1,0 +1,155 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Playfair Display", ui-serif, Georgia, serif;
+
+  /* espresso surfaces */
+  --color-ink: #0f0b09;
+  --color-coal: #17110e;
+  --color-bark: #1f1813;
+  --color-walnut: #2a211b;
+  --color-line: #3a2e26;
+  --color-line-soft: #2e251f;
+
+  /* text */
+  --color-cream: #f4ece0;
+  --color-sand: #c9b9a6;
+  --color-mute: #8f7f6f;
+
+  /* brand */
+  --color-brass: #e0a95c;
+  --color-brass-deep: #b9833d;
+  --color-ember: #f07a2a;
+  --color-onaccent: #140e0a;   /* text on brass / status fills: dark in both themes */
+
+  /* table states (same everywhere: 3D, 2D, lists) */
+  --color-free: #3fae6a;
+  --color-seated: #9b7bd8;
+  --color-cooking: #e5a823;
+  --color-ready: #3b82f6;
+  --color-dining: #2bb3a8;
+  --color-bill: #e0524a;
+}
+
+/* glass + chart tokens (dark) */
+:root {
+  --glass-from: rgba(42, 33, 27, 0.72);
+  --glass-to: rgba(20, 15, 12, 0.62);
+  --glass-border: rgba(224, 169, 92, 0.18);
+  --glass-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.7);
+  --panel-shadow: 0 20px 50px -30px rgba(0, 0, 0, 0.8);
+  /* chart slots (validated dark steps on #1f1813) */
+  --viz-1: #338ced; --viz-2: #e76624; --viz-3: #00a888;
+  --viz-grid: rgba(255, 255, 255, 0.07); --viz-axis: #474747;
+  color-scheme: dark;
+}
+
+/* Light theme: same token names, light values (warm ivory, espresso ink) */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-ink: #f6f1e9;
+  --color-coal: #fbf8f3;
+  --color-bark: #ffffff;
+  --color-walnut: #f1e9dd;
+  --color-line: #e0d4c3;
+  --color-line-soft: #ebe2d5;
+  --color-cream: #22180f;
+  --color-sand: #5e5043;
+  --color-mute: #8d7f71;
+  --color-brass: #b8792b;
+  --color-brass-deep: #95601e;
+  --glass-from: rgba(255, 253, 249, 0.86);
+  --glass-to: rgba(250, 245, 237, 0.78);
+  --glass-border: rgba(184, 121, 43, 0.22);
+  --glass-shadow: 0 24px 60px -24px rgba(80, 52, 20, 0.28);
+  --panel-shadow: 0 18px 40px -30px rgba(80, 52, 20, 0.35);
+  /* chart slots (validated light steps on #ffffff; table view + legends carry the low-contrast pair) */
+  --viz-1: #257de0; --viz-2: #f47230; --viz-3: #00b894;
+  --viz-grid: #e7e7e7; --viz-axis: #c2c2c2;
+}
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body {
+    @apply bg-ink text-cream font-sans antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+  ::selection { background: color-mix(in oklab, var(--color-brass) 45%, transparent); }
+  * { scrollbar-width: thin; scrollbar-color: var(--color-line) transparent; }
+  input, select, textarea, button { font: inherit; }
+}
+
+@utility glass {
+  background: linear-gradient(160deg, var(--glass-from), var(--glass-to));
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 rgba(255, 236, 210, 0.06);
+}
+
+@utility panel {
+  @apply rounded-2xl border border-line-soft bg-bark/90;
+  box-shadow: 0 1px 0 rgba(255, 236, 210, 0.03) inset, var(--panel-shadow);
+}
+
+@utility field {
+  @apply w-full rounded-xl border border-line bg-coal/80 px-3.5 py-2.5 text-cream placeholder:text-mute/70 outline-none transition;
+  &:focus { border-color: var(--color-brass); box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-brass) 22%, transparent); }
+}
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none;
+}
+
+@utility btn-primary {
+  @apply btn text-onaccent;
+    background: linear-gradient(180deg, #f2b76a, #d8913e);
+    box-shadow: 0 10px 30px -10px rgba(240, 122, 42, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  &:hover { filter: brightness(1.06); }
+}
+
+@utility btn-ghost {
+  @apply btn border border-line bg-walnut/60 text-cream hover:border-brass/50 hover:bg-walnut;
+}
+
+@utility btn-danger {
+  @apply btn border border-bill/40 bg-bill/15 text-[#ffb4ac] hover:bg-bill/25;
+}
+
+@utility chip {
+  @apply inline-flex items-center gap-1.5 rounded-full border border-line bg-walnut/60 px-3 py-1.5 text-xs font-medium text-sand transition hover:text-cream;
+}
+
+@utility chip-on {
+  @apply border-brass/60 bg-brass/15 text-cream;
+}
+
+@utility label {
+  @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-mute;
+}
+
+@utility num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ordering screens (dish selection + order panel): light surfaces, teal accent, in both themes */
+.pos-order {
+  color-scheme: light;
+  --color-ink: #f4f5f7; --color-coal: #fafbfc; --color-bark: #ffffff; --color-walnut: #f0f2f5;
+  --color-line: #dde1e7; --color-line-soft: #e8ebef;
+  --color-cream: #13233a; --color-sand: #47556a; --color-mute: #7d8798;
+  --color-brass: #0f766e; --color-brass-deep: #115e59; --color-onaccent: #ffffff;
+  --panel-shadow: 0 8px 24px -20px rgba(19, 35, 58, 0.35);
+  color: var(--color-cream);
+}
+.pos-order .btn-primary { background: #0f766e; box-shadow: 0 10px 24px -14px rgba(15, 118, 110, 0.8); }
+.pos-order .chip-on { background: #13233a; border-color: #13233a; color: #fff; }
+
+/* receipt print: only the bill is printed */
+@media print {
+  body * { visibility: hidden !important; }
+  .print-area, .print-area * { visibility: visible !important; }
+  .print-area { position: absolute; left: 0; top: 0; width: 80mm; color: #000; background: #fff; }
+}

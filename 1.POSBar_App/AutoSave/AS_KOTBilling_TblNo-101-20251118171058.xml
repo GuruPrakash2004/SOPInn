@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<C1FlexGrid version="4.6.20132.786">
+  <Control>
+    <AllowDragging>None</AllowDragging>
+    <ExtendLastCol>True</ExtendLastCol>
+    <SelectionMode>RowRange</SelectionMode>
+    <VisualStyle>Custom</VisualStyle>
+    <Cursor>Default</Cursor>
+    <Font>Microsoft Sans Serif, 8.25pt</Font>
+    <Margin>4, 4, 4, 4</Margin>
+    <MaximumSize>0, 0</MaximumSize>
+    <MinimumSize>0, 0</MinimumSize>
+    <RightToLeft>No</RightToLeft>
+    <Padding>0, 0, 0, 0</Padding>
+    <ImeMode>NoControl</ImeMode>
+  </Control>
+  <ColumnInfo>
+    <Fixed>0</Fixed>
+    <DefaultSize>120</DefaultSize>
+  </ColumnInfo>
+  <Columns />
+  <RowInfo>
+    <Count>55</Count>
+    <Fixed>1</Fixed>
+    <DefaultSize>24</DefaultSize>
+  </RowInfo>
+  <Rows />
+  <Cells>
+    <Cell index="50,0">
+      <Data>txtQty</Data>
+    </Cell>
+    <Cell index="50,1">
+      <Data>1</Data>
+    </Cell>
+    <Cell index="51,0">
+      <Data>txtItemCode</Data>
+    </Cell>
+    <Cell index="51,1">
+      <Data />
+    </Cell>
+    <Cell index="52,0">
+      <Data>txtTblCode</Data>
+    </Cell>
+    <Cell index="52,1">
+      <Data />
+    </Cell>
+    <Cell index="53,0">
+      <Data>txtPax</Data>
+    </Cell>
+    <Cell index="53,1">
+      <Data>1</Data>
+    </Cell>
+    <Cell index="54,0">
+      <Data>txtWaiter</Data>
+    </Cell>
+    <Cell index="54,1">
+      <Data>1</Data>
+    </Cell>
+  </Cells>
+  <Styles>
+    <Style>
+      <Name>Normal</Name>
+      <Definition>Font:Microsoft Sans Serif, 8.25pt;</Definition>
+    </Style>
+    <Style>
+      <Name>Alternate</Name>
+    </Style>
+    <Style>
+      <Name>Fixed</Name>
+      <Definition>BackColor:Control;ForeColor:ControlText;Border:Flat,1,ControlDark,Both;BackgroundImageLayout:Hide;</Definition>
+    </Style>
+    <Style>
+      <Name>Highlight</Name>
+      <Definition>BackColor:Highlight;ForeColor:HighlightText;</Definition>
+    </Style>
+    <Style>
+      <Name>Focus</Name>
+    </Style>
+    <Style>
+      <Name>Editor</Name>
+    </Style>
+    <Style>
+      <Name>Search</Name>
+      <Definition>BackColor:Highlight;ForeColor:HighlightText;</Definition>
+    </Style>
+    <Style>
+      <Name>Frozen</Name>
+      <Definition>BackColor:Beige;</Definition>
+    </Style>
+    <Style>
+      <Name>NewRow</Name>
+      <Definition>ForeColor:GrayText;</Definition>
+    </Style>
+    <Style>
+      <Name>EmptyArea</Name>
+      <Definition>BackColor:AppWorkspace;Border:Flat,1,ControlDarkDark,Both;</Definition>
+    </Style>
+    <Style>
+      <Name>SelectedColumnHeader</Name>
+    </Style>
+    <Style>
+      <Name>SelectedRowHeader</Name>
+    </Style>
+    <Style>
+      <Name>GrandTotal</Name>
+      <Definition>BackColor:Black;ForeColor:White;</Definition>
+    </Style>
+    <Style>
+      <Name>Subtotal0</Name>
+      <Definition>BackColor:ControlDarkDark;ForeColor:White;</Definition>
+    </Style>
+    <Style>
+      <Name>Subtotal1</Name>
+      <Definition>BackColor:ControlDarkDark;ForeColor:White;</Definition>
+    </Style>
+    <Style>
+      <Name>Subtotal2</Name>
+      <Definition>BackColor:ControlDarkDark;ForeColor:White;</Definition>
+    </Style>
+    <Style>
+      <Name>Subtotal3</Name>
+      <Definition>BackColor:ControlDarkDark;ForeColor:White;</Definition>
+    </Style>
+    <Style>
+      <Name>Subtotal4</Name>
+      <Definition>BackColor:ControlDarkDark;ForeColor:White;</Definition>
+    </Style>
+    <Style>
+      <Name>Subtotal5</Name>
+      <Definition>BackColor:ControlDarkDark;ForeColor:White;</Definition>
+    </Style>
+    <Style>
+      <Name>FilterEditor</Name>
+    </Style>
+    <Style>
+      <Name>FirstCustomStyle</Name>
+    </Style>
+  </Styles>
+</C1FlexGrid>

@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Restaurant 3D floor demo</title>
+<meta name="claude:search" content="Interactive demo of a restaurant floor with a rotatable 3D view and a 2D plan. Named waiters walk to tables to take orders and serve food. Click tables to move an order to payment, and track takeaway tokens. Sample data only.">
+<style>
+:root{color-scheme:light dark;--bg:#f6f5f2;--card:#fff;--ink:#1d1d1b;--mute:#66645e;--line:#dcd9d2}
+@media(prefers-color-scheme:dark){:root{--bg:#181817;--card:#222221;--ink:#eee;--mute:#aaa79f;--line:#3a3936}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif}
+header{padding:12px 16px}h1{margin:0;font-size:18px}header p{margin:2px 0 0;color:var(--mute)}
+.wrap{display:flex;flex-wrap:wrap;gap:12px;padding:0 16px 16px}
+.stage{flex:1 1 560px;min-width:280px;position:relative}
+canvas{width:100%;height:520px;display:block;background:var(--card);border:1px solid var(--line);border-radius:10px;touch-action:none;cursor:grab}
+aside{flex:0 1 280px;display:flex;flex-direction:column;gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.card h2{margin:0 0 6px;font-size:14px}
+button{font:inherit;padding:7px 11px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}
+button.on{background:var(--ink);color:var(--bg)}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+.key span{display:inline-block;margin-right:10px}.key i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+ul{margin:6px 0 0;padding-left:18px}
+</style>
+</head>
+<body>
+<header><h1>Restaurant 3D floor (demo)</h1><p>Drag to rotate, scroll to zoom, click a table to take an order and watch the waiter do it. Sample data only.</p></header>
+<div class="wrap">
+  <div class="stage"><canvas id="c" aria-label="3D view of restaurant floor"></canvas></div>
+  <aside>
+    <div class="card"><div class="row"><button id="b3" class="on">3D view</button><button id="b2">2D plan</button><button id="bt">+ Takeaway order</button><button id="ba">Auto demo</button></div>
+      <p class="key" style="margin:10px 0 0"><span><i style="background:#4f9d69"></i>Free</span><span><i style="background:#e0a100"></i>Cooking</span><span><i style="background:#3b7dd8"></i>Ready</span><span><i style="background:#c65353"></i>Bill due</span></p></div>
+    <div class="card"><h2 id="tn">Select a table</h2><div id="ti">Click any table in the picture.</div><div class="row" style="margin-top:8px"><button id="nx" disabled>Next step</button></div></div>
+    <div class="card"><h2>Waiters</h2><div id="wt" aria-live="polite"></div></div>
+    <div class="card"><h2>Kitchen screen (KOT)</h2><div id="kot"></div></div>
+    <div class="card"><h2>Takeaway tokens</h2><div id="tk"></div></div>
+  </aside>
+</div>
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+let yaw=-0.6,pitch=0.72,zoom=1,sel=null,flat=false,W=0,H=0;
+const COL={free:'#4f9d69',cook:'#e0a100',ready:'#3b7dd8',bill:'#c65353'};
+const NAME={free:'Free',cook:'Cooking',ready:'Ready to serve',bill:'Bill due'};
+const NEXT={free:'cook',cook:'ready',ready:'bill',bill:'free'};
+const ACT={free:'Take order (send KOT)',cook:'Kitchen: mark ready',ready:'Serve food',bill:'Take payment'};
+const MENU=['Paneer tikka, 2 naan','Veg biryani, raita','Masala dosa ×2','Chicken curry, rice','Fried rice, manchurian'];
+const tables=[[-5,-1,'free'],[-1.6,-1,'cook'],[1.8,-1,'ready'],[-5,2.6,'bill'],[-1.6,2.6,'free'],[1.8,2.6,'cook']].map((t,i)=>({id:i+1,x:t[0],z:t[1],s:t[2],items:MENU[i%5]}));
+const tokens=[{n:101,items:'Veg biryani ×2',s:'cook'},{n:102,items:'Masala dosa',s:'ready'}];
+let faces=[];
+const AISLE=.8,PASS=[4,-1.5];
+const waiters=[['Ravi','#7b4fb5',-6.2],['Priya','#d2547f',-3.3],['Arjun','#1f8a8a',.2]].map(([name,color,x])=>({name,color,home:[x,AISLE],x,z:AISLE,steps:[],job:null,doing:'Free',tray:false,step:0}));
+const busy=id=>waiters.some(w=>w.job===id);
+const stand=t=>[t.x+1.35,t.z];
+function route(from,to){return [{go:[from[0],AISLE]},{go:[to[0],AISLE]},{go:to}]}
+function send(t){
+  if(busy(t.id))return false;
+  const free=waiters.filter(w=>w.job===null).sort((a,b)=>Math.abs(a.x-t.x)-Math.abs(b.x-t.x))[0];
+  if(!free)return false;
+  const at=stand(t),here=[free.x,free.z];free.job=t.id;
+  if(t.s==='free')free.steps=[{say:'Going to T'+t.id},...route(here,at),{say:'Taking order, T'+t.id},{wait:1.8},{done:()=>{t.s='cook'}},{say:'KOT sent'},...route(at,free.home)];
+  else free.steps=[{say:'Collecting food'},...route(here,PASS),{wait:.6},{done:()=>{free.tray=true}},{say:'Serving T'+t.id},...route(PASS,at),{wait:1.4},{done:()=>{free.tray=false;t.s='bill'}},{say:'Served T'+t.id},...route(at,free.home)];
+  run();return true;
+}
+function advance(w,dt){
+  while(w.steps.length){
+    const a=w.steps[0];
+    if(a.say){w.doing=a.say;w.steps.shift();panel();continue}
+    if(a.done){a.done();w.steps.shift();panel();continue}
+    if(a.wait!==undefined){const u=Math.min(dt,a.wait);a.wait-=u;dt-=u;if(a.wait>1e-6)return;w.steps.shift();continue}
+    const dx=a.go[0]-w.x,dz=a.go[1]-w.z,d=Math.hypot(dx,dz),m=3*dt;
+    if(d>m){w.x+=dx/d*m;w.z+=dz/d*m;w.step+=m*5;return}
+    w.x=a.go[0];w.z=a.go[1];dt-=d/3;w.steps.shift();
+  }
+  if(w.job!==null){w.job=null;w.doing='Free';panel()}
+}
+let auto=false,clock=0,running=false,last=0;
+const cooking=new Map();
+function tick(dt){
+  waiters.forEach(w=>advance(w,dt));
+  if(!auto)return;
+  clock+=dt;
+  tables.forEach(t=>{if(t.s==='cook'){const c=(cooking.get(t.id)||0)+dt;cooking.set(t.id,c);if(c>5){t.s='ready';cooking.delete(t.id);panel()}}});
+  if(clock>1.5){clock=0;
+    const t=tables.find(t=>t.s==='ready'&&!busy(t.id))||tables.find(t=>t.s==='free'&&!busy(t.id));
+    if(t)send(t);
+    else{const b=tables.find(t=>t.s==='bill'&&!busy(t.id));if(b){b.s='free';panel()}}
+  }
+}
+function run(){
+  if(running)return;running=true;last=performance.now();
+  requestAnimationFrame(function f(now){
+    tick(Math.min(.05,Math.max(0,(now-last)/1000)));last=now;draw();
+    if(auto||waiters.some(w=>w.job!==null))requestAnimationFrame(f);else running=false;
+  });
+}
+function person(w){
+  const moving=w.steps.length&&w.steps[0].go,k=moving?Math.sin(w.step)*.1:0,{x,z}=w;
+  box(x-.13,0,z+k,.18,.7,.2,'#2b2b33');box(x+.13,0,z-k,.18,.7,.2,'#2b2b33');
+  box(x,.7,z,.52,.7,.34,w.color);
+  box(x,1.43,z,.34,.34,.34,'#d9a679');box(x,1.77,z,.36,.1,.36,'#2a1c14');
+  if(w.tray){box(x-.5,1.12,z,.6,.06,.5,'#9aa0a6',null,.2);box(x-.5,1.18,z,.36,.14,.32,'#f4f1ea',null,.4)}
+  else if(w.doing.startsWith('Taking'))box(x-.38,1.05,z,.16,.3,.24,'#f4f1ea',null,.3);
+  labels.push([[x,2.35,z],w.job===null?w.name:w.name+': '+w.doing,false,w.color]);
+}
+function box(x,y,z,w,h,d,color,tag,bias){
+  const x0=x-w/2,x1=x+w/2,y0=y,y1=y+h,z0=z-d/2,z1=z+d/2;
+  const P=[[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1],[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]];
+  [[[4,5,6,7],[0,1,0]],[[0,1,5,4],[0,0,-1]],[[2,3,7,6],[0,0,1]],[[1,2,6,5],[1,0,0]],[[3,0,4,7],[-1,0,0]]]
+   .forEach(([f,n])=>faces.push({p:f.map(i=>P[i]),n,color,tag,bias:bias||0}));
+}
+function project(p){
+  const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+  const x=p[0]*cy-p[2]*sy,z=p[0]*sy+p[2]*cy,y=p[1];
+  const s=Math.min(W/17,H/14.5)*zoom;
+  return [W/2+x*s,H/2+24+(z*sp-y*cp)*s,z*cp+y*sp];
+}
+function visible(n){
+  const cy=Math.cos(yaw),sy=Math.sin(yaw);
+  const z=n[0]*sy+n[2]*cy;return z*Math.cos(pitch)+n[1]*Math.sin(pitch)>0.001;
+}
+function shade(hex,k){const n=parseInt(hex.slice(1),16);return 'rgb('+[n>>16,n>>8&255,n&255].map(v=>Math.min(255,v*k|0)).join(',')+')'}
+let hit=[],labels=[];
+function build(){
+  faces=[];labels=[];
+  box(0,-.3,.4,14.4,.3,9.6,'#d9cbb0',null,-100);
+  box(0,0,-4.3,14.4,1.3,.2,'#b9a88a');
+  box(-7.1,0,.4,.2,1.3,9.2,'#b9a88a');
+  // kitchen
+  box(5.2,0,-2.7,3.4,1,1,'#8f9aa3');
+  box(4.4,1,-2.7,.7,.15,.7,'#333333',null,.5);box(5.9,1,-2.7,.7,.15,.7,'#333333',null,.5);
+  box(5.2,1.9,-4.15,1.8,1,.12,'#222222');
+  labels.push([[5.2,3.2,-4.1],'KITCHEN SCREEN']);
+  // counter
+  box(5.2,0,1.2,3.4,1.1,.9,'#8b5e3c');
+  box(4.4,1.1,1.2,.6,.5,.15,'#222222',null,.5);
+  labels.push([[5.6,2,1.2],'TAKEAWAY COUNTER']);
+  tokens.filter(t=>t.s!=='done').slice(0,4).forEach((t,i)=>box(4+i*.8,0,2.8,.55,.65,.45,t.s==='ready'?'#3b7dd8':'#c99b5f'));
+  tables.forEach(t=>{
+    const c=COL[t.s],tag=t.id;
+    box(t.x,0,t.z,.3,.8,.3,'#6b4f35',tag);
+    box(t.x,.8,t.z,1.8,.18,1.3,c,tag);
+    [[-.55,-1.05],[.55,-1.05],[-.55,1.05],[.55,1.05]].forEach(([dx,dz])=>{
+      box(t.x+dx,0,t.z+dz,.55,.5,.55,'#7a6a58',tag);
+      box(t.x+dx,.5,t.z+dz+(dz<0?-.22:.22),.55,.6,.12,'#7a6a58',tag);
+    });
+    if(t.s!=='free'){box(t.x-.4,.98,t.z,.4,.06,.4,'#f4f1ea',tag,.3);box(t.x+.4,.98,t.z,.4,.06,.4,'#f4f1ea',tag,.3)}
+    labels.push([[t.x,1.3,t.z],'T'+t.id,t.id===sel]);
+  });
+  waiters.forEach(person);
+}
+function draw(){
+  const r=cv.getBoundingClientRect(),dpr=devicePixelRatio||1;
+  if(W!==r.width||H!==r.height){W=r.width;H=r.height;cv.width=W*dpr;cv.height=H*dpr}
+  g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
+  build();hit=[];
+  faces.filter(f=>visible(f.n)).map(f=>{const q=f.p.map(project);return{f,q,d:q.reduce((a,b)=>a+b[2],0)/4+f.bias}})
+   .sort((a,b)=>a.d-b.d).forEach(({f,q})=>{
+    const k=f.n[1]?1.06:f.n[2]?.86:.72;
+    g.beginPath();q.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();
+    g.fillStyle=shade(f.color,k);g.fill();g.strokeStyle='rgba(0,0,0,.18)';g.stroke();
+    if(f.tag)hit.push({q,tag:f.tag});
+  });
+  g.textAlign='center';g.textBaseline='middle';g.font='600 12px system-ui';
+  labels.forEach(([p,s,on,bg])=>{const q=project(p),w=g.measureText(s).width+12;
+    g.fillStyle=on?'#ffd54a':bg||'rgba(20,20,20,.82)';g.fillRect(q[0]-w/2,q[1]-10,w,20);
+    g.fillStyle=on?'#111':'#fff';g.fillText(s,q[0],q[1])});
+}
+function inside(q,x,y){let c=false;for(let i=0,j=q.length-1;i<q.length;j=i++){const a=q[i],b=q[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
+function panel(){
+  const t=tables.find(t=>t.id===sel),nx=document.getElementById('nx');
+  if(t){document.getElementById('tn').textContent='Table '+t.id+': '+NAME[t.s];
+    document.getElementById('ti').textContent=t.s==='free'?'No order yet.':t.items;
+    nx.disabled=busy(t.id)||((t.s==='free'||t.s==='ready')&&waiters.every(w=>w.job!==null));
+    nx.textContent=busy(t.id)?'Waiter is on the way…':nx.disabled?'All waiters busy':ACT[t.s]}
+  document.getElementById('wt').innerHTML=waiters.map(w=>'<div><b style="color:'+w.color+'">●</b> <b>'+w.name+'</b>: '+w.doing+'</div>').join('');
+  const k=tables.filter(t=>t.s==='cook').map(t=>'Table '+t.id+': '+t.items).concat(tokens.filter(t=>t.s==='cook').map(t=>'PARCEL #'+t.n+': '+t.items));
+  document.getElementById('kot').innerHTML=k.length?'<ul>'+k.map(x=>'<li>'+x+'</li>').join('')+'</ul>':'No pending orders.';
+  const box_=document.getElementById('tk');box_.innerHTML='';
+  tokens.filter(t=>t.s!=='done').forEach(t=>{const b=document.createElement('button');b.style.cssText='width:100%;text-align:left;margin-top:4px';
+    b.textContent='#'+t.n+' '+t.items+' · '+(t.s==='cook'?'Cooking (tap when packed)':'Ready (tap on pickup)');
+    b.onclick=()=>{t.s=t.s==='cook'?'ready':'done';refresh()};box_.appendChild(b)});
+  if(!box_.children.length)box_.textContent='No takeaway orders.';
+}
+function refresh(){panel();draw()}
+document.getElementById('nx').onclick=()=>{const t=tables.find(t=>t.id===sel);if(t.s==='free'||t.s==='ready')send(t);else t.s=NEXT[t.s];refresh()};
+document.getElementById('ba').onclick=e=>{auto=!auto;e.target.className=auto?'on':'';e.target.textContent=auto?'Stop demo':'Auto demo';if(auto){clock=1.5;run()}};
+let no=102;
+document.getElementById('bt').onclick=()=>{no++;tokens.push({n:no,items:MENU[no%5],s:'cook'});refresh()};
+function mode(f){flat=f;pitch=f?Math.PI/2-.001:.72;yaw=f?0:-.6;zoom=1;document.getElementById('b2').className=f?'on':'';document.getElementById('b3').className=f?'':'on';draw()}
+document.getElementById('b2').onclick=()=>mode(true);
+document.getElementById('b3').onclick=()=>mode(false);
+let drag=null;
+cv.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY,m:0};cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.m+=Math.abs(dx)+Math.abs(dy);drag.x=e.clientX;drag.y=e.clientY;
+  if(!flat){yaw+=dx*.008;pitch=Math.max(.3,Math.min(1.35,pitch+dy*.006));draw()}};
+cv.onpointerup=e=>{if(drag&&drag.m<6){const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+  for(let i=hit.length-1;i>=0;i--)if(inside(hit[i].q,x,y)){sel=hit[i].tag;refresh();break}}drag=null};
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.6,Math.min(2,zoom*(e.deltaY<0?1.08:.93)));draw()},{passive:false});
+addEventListener('resize',draw);
+refresh();
+send(tables[2]);send(tables[0]);refresh();
+</script>
+</body>
+</html>

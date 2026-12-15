@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="utf-8"?>
+<C1FlexGrid version="4.6.20132.786">
+  <Control>
+    <VisualStyle>Custom</VisualStyle>
+    <SelectionMode>Row</SelectionMode>
+    <AutoSearch>FromCursor</AutoSearch>
+    <BackColor>White</BackColor>
+    <ForeColor>Black</ForeColor>
+    <BorderStyle>None</BorderStyle>
+    <Cursor>Default</Cursor>
+    <Font>Segoe UI, 11pt</Font>
+    <Margin>3, 3, 3, 3</Margin>
+    <MaximumSize>0, 0</MaximumSize>
+    <MinimumSize>0, 0</MinimumSize>
+    <RightToLeft>No</RightToLeft>
+    <Padding>0, 0, 0, 0</Padding>
+    <ImeMode>NoControl</ImeMode>
+  </Control>
+  <ColumnInfo>
+    <Count>9</Count>
+    <Fixed>0</Fixed>
+    <DefaultSize>130</DefaultSize>
+  </ColumnInfo>
+  <Columns>
+    <Column index="0">
+      <Width>35</Width>
+      <Style>21</Style>
+      <StyleFixed>22</StyleFixed>
+    </Column>
+    <Column index="1">
+      <Width>41</Width>
+      <Style>23</Style>
+      <StyleFixed>24</StyleFixed>
+    </Column>
+    <Column index="2">
+      <Width>61</Width>
+      <Visible>False</Visible>
+    </Column>
+    <Column index="3">
+      <Width>82</Width>
+      <Visible>False</Visible>
+      <Style>25</Style>
+    </Column>
+    <Column index="4">
+      <Width>152</Width>
+      <Style>26</Style>
+    </Column>
+    <Column index="5">
+      <Width>36</Width>
+    </Column>
+    <Column index="6">
+      <Width>34</Width>
+      <Visible>False</Visible>
+    </Column>
+    <Column index="7">
+      <Width>42</Width>
+      <Visible>False</Visible>
+      <Style>27</Style>
+    </Column>
+    <Column index="8">
+      <Width>66</Width>
+      <Visible>False</Visible>
+    </Column>
+  </Columns>
+  <RowInfo>
+    <Count>1</Count>
+    <Fixed>1</Fixed>
+    <DefaultSize>26</DefaultSize>
+  </RowInfo>
+  <Rows />
+  <Cells>
+    <Cell index="0,0">
+      <Data>Del</Data>
+    </Cell>
+    <Cell index="0,1">
+      <Data>Slno</Data>
+    </Cell>
+    <Cell index="0,2">
+      <Data>Item ID</Data>
+    </Cell>
+    <Cell index="0,3">
+      <Data>Item Code</Data>
+    </Cell>
+    <Cell index="0,4">
+      <Data>Item Name</Data>
+    </Cell>
+    <Cell index="0,5">
+      <Data>Qty</Data>
+    </Cell>
+    <Cell index="0,7">
+      <Data>Rate</Data>
+    </Cell>
+    <Cell index="0,8">
+      <Data>Amount</Data>
+    </Cell>
+  </Cells>
+  <Styles>
+    <Style>
+      <Name>Normal</Name>
+      <Definition>Font:Segoe UI, 11pt;BackColor:White;ForeColor:Black;Border:Flat,1,224, 224, 224,Horizontal;</Definition>
+    </Style>
+    <Style>
+      <Name>Alternate</Name>
+      <Definition>BackColor:White;ForeColor:Black;</Definition>
+    </Style>
+    <Style>
+      <Name>Fixed</Name>
+      <Definition>BackColor:Gray;ForeColor:White;Border:Flat,1,ControlDark,Both;BackgroundImageLayout:Hide;</Definition>
+    </Style>
+    <Style>
+      <Name>Highlight</Name>
+      <Definition>Font:Segoe UI, 11.25pt, style=Bold;BackColor:236, 241, 222;ForeColor:Black;</Definition>
+    </Style>
+    <Style>
+      <Name>Focus</Name>
+      <Definition>Font:Segoe UI, 11.25pt, style=Bold;BackColor:236, 241, 222;</Definition>
+    </Style>
+    <Style>
+      <Name>Editor</Name>
+    </Style>
+    <Style>
+      <Name>Search</Name>
+      <Definition>BackColor:Highlight;ForeColor:HighlightText;</Definition>
+    </Style>
+    <Style>
+      <Name>Frozen</Name>
+      <Definition>BackColor:Beige;</Definition>
+    </Style>
+    <Style>
+      <Name>NewRow</Name>
+      <Definition>ForeColor:GrayText;</Definition>
+    </Style>
+    <Style>
+      <Name>EmptyArea</Name>
+      <Definition>BackColor:White;Border:Flat,1,ControlDarkDark,Both;</Definition>
+    </Style>
+    <Style>
+      <Name>SelectedColumnHeader</Name>
+    </Style>
+    <Style>
+      <Name>SelectedRowHeader</Name>
+    </Style>
+    <Style>
+      <Name>GrandTotal</Name>
+      <Definition>BackColor:Black;ForeColor:White;</Definition>
+    </Style>
+    <Style>
+      <Name>Subtotal0</Name>
+      <Definition>BackColor:ControlDarkDark;ForeColor:White;</Definition>
+    </Style>
+    <Style>
+      <Name>Subtotal1</Name>
+      <Definition>BackColor:ControlDarkDark;ForeColor:White;</Definition>
+    </Style>
+    <Style>
+      <Name>Subtotal2</Name>
+      <Definition>BackColor:ControlDarkDark;ForeColor:White;</Definition>
+    </Style>
+    <Style>
+      <Name>Subtotal3</Name>
+      <Definition>BackColor:ControlDarkDark;ForeColor:White;</Definition>
+    </Style>
+    <Style>
+      <Name>Subtotal4</Name>
+      <Definition>BackColor:ControlDarkDark;ForeColor:White;</Definition>
+    </Style>
+    <Style>
+      <Name>Subtotal5</Name>
+      <Definition>BackColor:ControlDarkDark;ForeColor:White;</Definition>
+    </Style>
+    <Style>
+      <Name>FilterEditor</Name>
+    </Style>
+    <Style>
+      <Name>FirstCustomStyle</Name>
+    </Style>
+    <Style>
+      <Definition>ImageAlign:CenterCenter;</Definition>
+    </Style>
+    <Style>
+      <Definition>TextAlign:CenterCenter;</Definition>
+    </Style>
+    <Style>
+      <Definition>TextAlign:CenterCenter;</Definition>
+    </Style>
+    <Style>
+      <Definition>TextAlign:CenterCenter;</Definition>
+    </Style>
+    <Style>
+      <Definition>TextAlign:LeftCenter;</Definition>
+    </Style>
+    <Style>
+      <Definition>TextAlign:LeftCenter;</Definition>
+    </Style>
+    <Style />
+  </Styles>
+</C1FlexGrid>

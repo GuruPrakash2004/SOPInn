@@ -1,0 +1,267 @@
+<?xml version="1.0" encoding="utf-8"?>
+<C1FlexGrid version="4.6.20132.786">
+  <Control>
+    <VisualStyle>Custom</VisualStyle>
+    <HighLight>WithFocus</HighLight>
+    <AutoSearch>FromCursor</AutoSearch>
+    <BackColor>Silver</BackColor>
+    <ForeColor>White</ForeColor>
+    <BorderStyle>FixedSingle</BorderStyle>
+    <Cursor>Default</Cursor>
+    <Font>Segoe UI, 15pt</Font>
+    <Margin>3, 3, 3, 3</Margin>
+    <MaximumSize>0, 0</MaximumSize>
+    <MinimumSize>0, 0</MinimumSize>
+    <RightToLeft>No</RightToLeft>
+    <Padding>0, 0, 0, 0</Padding>
+    <ImeMode>NoControl</ImeMode>
+  </Control>
+  <ColumnInfo>
+    <Count>9</Count>
+    <Fixed>0</Fixed>
+    <DefaultSize>165</DefaultSize>
+  </ColumnInfo>
+  <Columns>
+    <Column index="0">
+      <Width>35</Width>
+      <Visible>False</Visible>
+      <Style>21</Style>
+      <StyleFixed>22</StyleFixed>
+    </Column>
+    <Column index="1">
+      <Width>40</Width>
+      <Style>23</Style>
+      <StyleFixed>24</StyleFixed>
+    </Column>
+    <Column index="2">
+      <Visible>False</Visible>
+    </Column>
+    <Column index="3">
+      <Width>190</Width>
+      <Visible>False</Visible>
+    </Column>
+    <Column index="4">
+      <Width>181</Width>
+    </Column>
+    <Column index="5">
+      <Width>68</Width>
+    </Column>
+    <Column index="6">
+      <Visible>False</Visible>
+    </Column>
+    <Column index="7">
+      <Visible>False</Visible>
+    </Column>
+    <Column index="8">
+      <Visible>False</Visible>
+    </Column>
+  </Columns>
+  <RowInfo>
+    <Count>5</Count>
+    <Fixed>1</Fixed>
+    <DefaultSize>33</DefaultSize>
+  </RowInfo>
+  <Rows />
+  <Cells>
+    <Cell index="0,0">
+      <Data>Del</Data>
+    </Cell>
+    <Cell index="0,1">
+      <Data>Slno</Data>
+    </Cell>
+    <Cell index="0,2">
+      <Data>Item ID</Data>
+    </Cell>
+    <Cell index="0,3">
+      <Data>Item Code</Data>
+    </Cell>
+    <Cell index="0,4">
+      <Data>Item Name</Data>
+    </Cell>
+    <Cell index="0,5">
+      <Data>Qty</Data>
+    </Cell>
+    <Cell index="0,7">
+      <Data>Rate</Data>
+    </Cell>
+    <Cell index="0,8">
+      <Data>Amount</Data>
+    </Cell>
+    <Cell index="1,1">
+      <Data type="System.Int32">1</Data>
+    </Cell>
+    <Cell index="1,2">
+      <Data type="System.Int32">159</Data>
+    </Cell>
+    <Cell index="1,3">
+      <Data>159-MVC</Data>
+    </Cell>
+    <Cell index="1,4">
+      <Data>MIX VEG CURRY</Data>
+    </Cell>
+    <Cell index="1,5">
+      <Data type="System.Decimal">1.00</Data>
+    </Cell>
+    <Cell index="1,7">
+      <Data type="System.Decimal">214.28</Data>
+    </Cell>
+    <Cell index="1,8">
+      <Data type="System.Decimal">214.2800</Data>
+    </Cell>
+    <Cell index="2,1">
+      <Data type="System.Int32">2</Data>
+    </Cell>
+    <Cell index="2,2">
+      <Data type="System.Int32">634</Data>
+    </Cell>
+    <Cell index="2,3">
+      <Data>437-GCD</Data>
+    </Cell>
+    <Cell index="2,4">
+      <Data>GOBI CHILLY DRY</Data>
+    </Cell>
+    <Cell index="2,5">
+      <Data type="System.Decimal">1.00</Data>
+    </Cell>
+    <Cell index="2,7">
+      <Data type="System.Decimal">185.71</Data>
+    </Cell>
+    <Cell index="2,8">
+      <Data type="System.Decimal">185.7100</Data>
+    </Cell>
+    <Cell index="3,1">
+      <Data type="System.Int32">3</Data>
+    </Cell>
+    <Cell index="3,2">
+      <Data type="System.Int32">117</Data>
+    </Cell>
+    <Cell index="3,3">
+      <Data>117-BN</Data>
+    </Cell>
+    <Cell index="3,4">
+      <Data>BUTTER NAAN </Data>
+    </Cell>
+    <Cell index="3,5">
+      <Data type="System.Decimal">3.00</Data>
+    </Cell>
+    <Cell index="3,7">
+      <Data type="System.Decimal">76.19</Data>
+    </Cell>
+    <Cell index="3,8">
+      <Data type="System.Decimal">228.5700</Data>
+    </Cell>
+    <Cell index="4,1">
+      <Data type="System.Int32">4</Data>
+    </Cell>
+    <Cell index="4,2">
+      <Data type="System.Int32">1058</Data>
+    </Cell>
+    <Cell index="4,3">
+      <Data>534-FLWS</Data>
+    </Cell>
+    <Cell index="4,4">
+      <Data>FRESH LIME WITH SODA</Data>
+    </Cell>
+    <Cell index="4,5">
+      <Data type="System.Decimal">3.00</Data>
+    </Cell>
+    <Cell index="4,7">
+      <Data type="System.Decimal">66.67</Data>
+    </Cell>
+    <Cell index="4,8">
+      <Data type="System.Decimal">200.0100</Data>
+    </Cell>
+  </Cells>
+  <Styles>
+    <Style>
+      <Name>Normal</Name>
+      <Definition>Font:Segoe UI, 15pt;BackColor:Silver;ForeColor:White;Border:Flat,1,224, 224, 224,Horizontal;</Definition>
+    </Style>
+    <Style>
+      <Name>Alternate</Name>
+      <Definition>BackColor:Black;ForeColor:White;</Definition>
+    </Style>
+    <Style>
+      <Name>Fixed</Name>
+      <Definition>BackColor:Gray;ForeColor:White;Border:Flat,1,ControlDark,Both;BackgroundImageLayout:Hide;</Definition>
+    </Style>
+    <Style>
+      <Name>Highlight</Name>
+      <Definition>BackColor:Silver;ForeColor:Black;</Definition>
+    </Style>
+    <Style>
+      <Name>Focus</Name>
+    </Style>
+    <Style>
+      <Name>Editor</Name>
+    </Style>
+    <Style>
+      <Name>Search</Name>
+      <Definition>BackColor:Highlight;ForeColor:HighlightText;</Definition>
+    </Style>
+    <Style>
+      <Name>Frozen</Name>
+      <Definition>BackColor:Beige;</Definition>
+    </Style>
+    <Style>
+      <Name>NewRow</Name>
+      <Definition>ForeColor:GrayText;</Definition>
+    </Style>
+    <Style>
+      <Name>EmptyArea</Name>
+      <Definition>BackColor:Black;Border:Flat,1,ControlDarkDark,Both;</Definition>
+    </Style>
+    <Style>
+      <Name>SelectedColumnHeader</Name>
+    </Style>
+    <Style>
+      <Name>SelectedRowHeader</Name>
+    </Style>
+    <Style>
+      <Name>GrandTotal</Name>
+      <Definition>BackColor:Black;ForeColor:White;</Definition>
+    </Style>
+    <Style>
+      <Name>Subtotal0</Name>
+      <Definition>BackColor:ControlDarkDark;ForeColor:White;</Definition>
+    </Style>
+    <Style>
+      <Name>Subtotal1</Name>
+      <Definition>BackColor:ControlDarkDark;ForeColor:White;</Definition>
+    </Style>
+    <Style>
+      <Name>Subtotal2</Name>
+      <Definition>BackColor:ControlDarkDark;ForeColor:White;</Definition>
+    </Style>
+    <Style>
+      <Name>Subtotal3</Name>
+      <Definition>BackColor:ControlDarkDark;ForeColor:White;</Definition>
+    </Style>
+    <Style>
+      <Name>Subtotal4</Name>
+      <Definition>BackColor:ControlDarkDark;ForeColor:White;</Definition>
+    </Style>
+    <Style>
+      <Name>Subtotal5</Name>
+      <Definition>BackColor:ControlDarkDark;ForeColor:White;</Definition>
+    </Style>
+    <Style>
+      <Name>FilterEditor</Name>
+    </Style>
+    <Style>
+      <Name>FirstCustomStyle</Name>
+    </Style>
+    <Style>
+      <Definition>ImageAlign:CenterCenter;</Definition>
+    </Style>
+    <Style>
+      <Definition>TextAlign:CenterCenter;</Definition>
+    </Style>
+    <Style>
+      <Definition>TextAlign:CenterCenter;</Definition>
+    </Style>
+    <Style>
+      <Definition>TextAlign:CenterCenter;</Definition>
+    </Style>
+  </Styles>
+</C1FlexGrid>
