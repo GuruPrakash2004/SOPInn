@@ -9,6 +9,7 @@ import { api, money, type BillPreview, type SettleResult } from '../api'
 import { useSession } from '../store/session'
 import { useLive } from '../ws'
 import { Modal, Spinner, toast } from './kit'
+import { printOrFallback } from './printAgent'
 import SplitBill from './SplitBill'
 
 export function Receipt({ p, paid, date }: { p: BillPreview; paid?: SettleResult | null; date?: string }) {
@@ -108,7 +109,9 @@ export function BillPanel({ tableId, kotIds, autoPrint, parcel, onDone, onClose 
       await api.printBill(tableId, disc ?? 0)
       toast.ok(`Bill printed for ${p.table.code}`)
       setShowReceipt(true)
-      setTimeout(() => window.print(), 300)
+      const pages = await api.billPrintPages(tableId).catch(() => null)
+      if (pages) void printOrFallback(pages, p.table.code, () => setTimeout(() => window.print(), 300))
+      else setTimeout(() => window.print(), 300)
     } catch (e) { toast.err(e) } finally { setBusy(null) }
   }
   useEffect(() => {

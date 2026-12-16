@@ -54,21 +54,29 @@ const StatusGlow = memo(function StatusGlow({ t, selected, light }: { t: TableLi
   )
 })
 
+/** Sits right on the tabletop: a small number badge by default, expanding to the full status
+ * (what's happening + how long) only once selected, so a busy floor stays legible. Expansion is
+ * select-driven only — expanding on hover too would resize the hit target under the cursor and,
+ * on a dense floor, grow it over a neighboring table's label, flipping which one the pointer is
+ * over and flickering between hover states. The native title tooltip covers the hover case. */
 const Label = memo(function Label({ t, mins, selected, onPick, scale }: { t: TableLive; mins: string | null; selected: boolean; onPick: (id: number) => void; scale: number }) {
+  const expanded = selected
   return (
-    <Html position={[t.x, t.shape === 'counter' ? 2.0 : 1.75, t.z]} center distanceFactor={scale} zIndexRange={[30, 0]}>
+    <Html position={[t.x, t.shape === 'counter' ? 1.5 : 1.05, t.z]} center distanceFactor={scale} zIndexRange={[30, 0]} style={{ zIndex: expanded ? 10 : 0 }}>
       <button
         onClick={() => onPick(t.id)}
         title={`${t.isParcel ? 'Takeaway' : `Table ${t.code}`} · ${STATE_LABEL[t.state]}${t.amount ? ` · ₹${Math.round(t.amount)}` : ''}`}
-        className={`pointer-events-auto flex select-none items-center gap-2 whitespace-nowrap rounded-full border py-1 pl-1 text-[13px] font-semibold shadow-lg transition ${t.state === 'free' && !selected && !t.isParcel ? 'pr-1' : 'pr-3'} ${selected ? 'scale-110 border-brass bg-ink/90 text-cream' : 'border-line bg-ink/85 text-cream/90 hover:bg-ink'}`}
+        className={`pointer-events-auto flex select-none items-center gap-2 whitespace-nowrap rounded-full border font-semibold shadow-lg transition-all ${expanded ? 'py-1 pl-1 pr-3 text-[13px]' : 'p-0'} ${selected ? 'scale-110 border-brass bg-ink/90 text-cream' : expanded ? 'border-line bg-ink/90 text-cream/90' : 'border-transparent bg-transparent'}`}
       >
-        <span className="grid h-7 min-w-7 place-items-center rounded-full px-1.5 text-[12px] font-bold text-onaccent" style={{ background: STATE_COLOR[t.state] }}>
+        <span
+          className="grid place-items-center rounded-full text-[12px] font-bold text-onaccent shadow-md transition-all"
+          style={{ background: STATE_COLOR[t.state], height: expanded ? 28 : 24, minWidth: expanded ? 28 : 24, boxShadow: `0 0 0 2px rgba(10,8,6,0.55)` }}
+        >
           {t.isParcel ? 'TA' : t.code}
         </span>
-        {/* free tables stay a compact badge; busy ones say what is happening; the amount shows on select */}
-        {(t.state !== 'free' || selected || t.isParcel) && <span>{t.isParcel ? 'Takeaway' : STATE_LABEL[t.state]}</span>}
-        {t.state !== 'free' && mins && <span className="font-normal text-sand">{mins}</span>}
-        {selected && t.state !== 'free' && t.amount > 0 && <span className="num font-normal text-brass">₹{Math.round(t.amount).toLocaleString('en-IN')}</span>}
+        {expanded && <span>{t.isParcel ? 'Takeaway' : STATE_LABEL[t.state]}</span>}
+        {expanded && t.state !== 'free' && mins && <span className="font-normal text-sand">{mins}</span>}
+        {expanded && t.state !== 'free' && t.amount > 0 && <span className="num font-normal text-brass">₹{Math.round(t.amount).toLocaleString('en-IN')}</span>}
       </button>
     </Html>
   )

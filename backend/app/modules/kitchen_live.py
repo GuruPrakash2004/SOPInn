@@ -38,3 +38,13 @@ def set_status(kot_id: int, kcat_id: int, body: StatusIn, user: dict = Depends(K
     hub.publish("tables.changed")
     hub.publish("token.changed")
     return r
+
+
+@router.post("/{kot_id}/{kcat_id}/{item_id}")
+def set_item_status(kot_id: int, kcat_id: int, item_id: int, body: StatusIn, user: dict = Depends(KDS)) -> dict[str, Any]:
+    with write() as c:
+        r = ops.kds_item_set(c, user, kot_id, kcat_id, item_id, body.status)
+    hub.publish("kds.changed", r)
+    hub.publish("tables.changed")
+    hub.publish("token.changed")
+    return r

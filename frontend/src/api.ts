@@ -69,7 +69,7 @@ export interface Ticket {
   kotId: number; kcatId: number; station: string; kotNo: number; printKotNo: string; tableId: number; table: string
   waiter: string; pax: number; status: KdsStatus; createdAt: string; startedAt: string | null; readyAt: string | null
   token: { no: number; name: string; paid: boolean } | null; parcel: boolean; overdueMin: number
-  items: { itemId: number; name: string; qty: number; note: string }[]
+  items: { itemId: number; name: string; qty: number; note: string; status: KdsStatus }[]
 }
 export interface Station { id: number; name: string }
 export interface Token {
@@ -78,7 +78,7 @@ export interface Token {
   items: { name: string; qty: number; note: string }[]
 }
 export interface DocField {
-  code: string; caption: string; section: 'Header' | 'Detail' | 'Footer' | 'Total'; dataType: string; width: number
+  fldId: number; code: string; caption: string; section: 'Header' | 'Detail' | 'Footer' | 'Total'; dataType: string; width: number
   decimals: number; mandatory: boolean; hidden: boolean; readOnly: boolean; formula: string | null; list: string[] | null
   combo: { table: string; valueField: string; displayCols: string[] } | null; default: string | null; tooltip: string | null; order: number
 }
@@ -86,22 +86,59 @@ export interface DocSchema { docId: number; docType: string; docName: string; hd
 export interface DocInfo { docId: number; type: string; name: string; hdrTable: string; dtlTable: string; short: string; fields: number; editable: boolean }
 export interface MasterRows { doc: DocSchema; idField: string; codeField: string; fields: string[]; rows: Record<string, any>[] }
 
+export interface ItemLookup { ItemID: number; ItemCode: string; ItemName: string; UOMID: number | null; UOMCode: string | null; PURRATE: number }
+export interface SupplierLookup { SuppID: number; SuppCode: string; SuppName: string; GSTNO: string | null; MOBNO: string | null }
+
+export interface WastageRow {
+  WSTGID: number; WSTGNO: string; WSTGDate: string; OUTLET: string; FRMKS: string; AddedBy: string; TOTWASTEAMT: number
+  Cancelled: string; ItemID: number; ItemName: string; WSTGQty: number; RMKS: string; WAMT: number; UOMCode: string | null
+}
+export interface ExpenseRow {
+  EXPID: number; EXPNO: string; EXPDate: string; OUTLET: string; BILLEDBY: string; REFNO: string; RMKS1: string; AddedBy: string
+  TOTEXPAMT: number; Cancelled: string; EXPDtlID: number; LEDID: number; LedCode: string; LEDAMT: number; RMKS: string
+}
+export interface PartyRow {
+  PORDID: number; PORDNO: string; PORDDate: string; Name: string; PHNO: string; MBLNO: string; NoOfPax: number
+  FNDT: string; FNTIME: string; PCAT: string; GRSSAMT: number; CGSTAMT: number; SGSTAMT: number; OTHAMT: number; TOT: number
+  ORDTKN: string; AddedBy: string; Cancelled: string
+}
+export interface IssueRow {
+  PISSID: number; PISSNO: string; PISSDate: string; REFNO: string; REFDT: string | null; RMKS1: string; TOTQTY: number
+  AddedBy: string; Cancelled: string; PISSDtlID: number; ItemID: number; ItemName: string; PISSQty: number; RMKS: string; UOMCode: string | null
+}
+export interface PurchaseRow {
+  PBID: number; PBNO: string; PBDate: string; SuppID: number; SuppName: string; SUPPDOCNO: string; SUPPDOCDATE: string | null
+  TOTQTY: number; NETTOT: number; RMKS: string; AddedBy: string; Cancelled: string
+}
+
 // ----------------------------------------------------------------- core
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message) }
+}
+
+function doFetch(method: string, path: string, body: unknown, token: string | null) {
+  return fetch(path, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const token = useSession.getState().token
   let res: Response
   try {
-    res = await fetch(path, {
-      method,
-      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })
+    res = await doFetch(method, path, body, token)
   } catch {
-    throw new ApiError(0, 'Cannot reach the PosInn server. Check the network and try again.')
+    // background polling (GET) hits occasional local network blips; one quiet retry avoids
+    // surfacing a scary error for something that resolves itself a moment later
+    if (method === 'GET') {
+      await new Promise((r) => setTimeout(r, 400))
+      try { res = await doFetch(method, path, body, token) }
+      catch { throw new ApiError(0, 'Cannot reach the PosInn server. Check the network and try again.') }
+    } else {
+      throw new ApiError(0, 'Cannot reach the PosInn server. Check the network and try again.')
+    }
   }
   if (res.status === 401 && token) useSession.getState().logout()
   const text = await res.text()
@@ -148,6 +185,8 @@ export const api = {
   stations: () => get<Station[]>('/api/kds/stations'),
   tickets: (includeDone = false) => get<Ticket[]>(`/api/kds/tickets${qs({ includeDone: includeDone || undefined })}`),
   setTicket: (kotId: number, kcatId: number, status: KdsStatus) => post(`/api/kds/${kotId}/${kcatId}`, { status }),
+  setItemTicket: (kotId: number, kcatId: number, itemId: number, status: KdsStatus) =>
+    post(`/api/kds/${kotId}/${kcatId}/${itemId}`, { status }),
 
   // Quick Bill
   billPreview: (tableId: number, disc?: number, kots?: number[]) => get<BillPreview>(`/api/bill/preview/${tableId}${qs({ disc, kots: kots?.join(',') })}`),
@@ -175,8 +214,13 @@ export const api = {
   // Stock Control
   bom: () => get<any[]>('/api/stock/bom'),
   reorder: () => get<{ items: any[]; stockTracked: boolean }>('/api/stock/reorder'),
-  wastage: (start?: string, end?: string) => get<{ rows: any[]; byReason: { reason: string; value: number }[]; total: number; start: string; end: string }>(`/api/stock/wastage${qs({ start, end })}`),
+  wastageItems: (q = '') => get<ItemLookup[]>(`/api/stock/wastage/items${qs({ q })}`),
+  wastage: (start?: string, end?: string) => get<{ rows: WastageRow[]; byReason: { reason: string; value: number }[]; total: number; start: string; end: string }>(`/api/stock/wastage${qs({ start, end })}`),
+  wastageDetail: (id: number) => get<{ header: Record<string, any>; lines: Record<string, any>[] }>(`/api/stock/wastage/${id}`),
   postWastage: (b: { outlet: string; remarks: string; lines: { itemId: number; qty: number; reason: string; note?: string; amount?: number }[] }) => post<{ wstgNo: number }>('/api/stock/wastage', b),
+  wastageUpdate: (id: number, b: { outlet: string; remarks: string; lines: { itemId: number; qty: number; reason: string; note?: string; amount?: number }[] }) =>
+    put<{ wstgId: number }>(`/api/stock/wastage/${id}`, b),
+  wastageCancel: (id: number, reason = '') => post<{ ok: true }>(`/api/stock/wastage/${id}/cancel`, { reason }),
 
   // Business Insights
   summary: (start?: string, end?: string) => get<any>(`/api/insights/summary${qs({ start, end })}`),
@@ -194,10 +238,95 @@ export const api = {
   masterRows: (docId: number) => get<MasterRows>(`/api/masters/${docId}`),
   masterCreate: (docId: number, values: Record<string, unknown>, inactive = false) => post<{ id: number }>(`/api/masters/${docId}`, { values, inactive }),
   masterUpdate: (docId: number, id: number, values: Record<string, unknown>, inactive = false) => put<{ id: number }>(`/api/masters/${docId}/${id}`, { values, inactive }),
+  refreshDesigner: () => post<{ ok: true }>('/api/docs/refresh'),
+  designerFields: (docId: number) => get<DocSchema>(`/api/docs/${docId}/designer`),
+  designerFieldCreate: (docId: number, b: DesignerFieldBody) => post<{ fldId: number }>(`/api/docs/${docId}/designer/fields`, b),
+  designerFieldUpdate: (docId: number, fldId: number, b: DesignerFieldBody) => put<{ updated: number }>(`/api/docs/${docId}/designer/fields/${fldId}`, b),
+  designerFieldDelete: (docId: number, fldId: number) => request<{ deleted: number }>('DELETE', `/api/docs/${docId}/designer/fields/${fldId}`),
   items: (q = '', group?: number) => get<{ doc: DocSchema; items: any[]; priceCats: { PriceCatID: number; PriceCatCode: string }[] }>(`/api/items${qs({ q, group })}`),
   demoStatus: () => get<{ loaded: boolean | number; kots?: number; bills?: number; wastage?: number; tokens?: number }>('/api/demo'),
   demo: (action: 'seed' | 'clear') => post<Record<string, any>>(`/api/demo/${action}`),
   patchItem: (id: number, b: { inactive?: boolean; showInMenu?: boolean; rates?: Record<number, number>; designer?: Record<string, unknown>; isVeg?: boolean; imageUrl?: string }) => patch(`/api/items/${id}`, b),
+
+  // Expense Entry
+  expenseRows: (start?: string, end?: string) => get<{ rows: ExpenseRow[]; byLedger: { ledger: string; value: number }[]; total: number; start: string; end: string }>(`/api/expense${qs({ start, end })}`),
+  expenseDetail: (id: number) => get<{ header: Record<string, any>; lines: Record<string, any>[] }>(`/api/expense/${id}`),
+  expenseCreate: (b: { outlet: string; billedBy: string; refNo: string; remarks: string; lines: { ledId: number; amount: number; note?: string }[] }) =>
+    post<{ expId: number; expNo: number }>('/api/expense', b),
+  expenseUpdate: (id: number, b: { outlet: string; billedBy: string; refNo: string; remarks: string; lines: { ledId: number; amount: number; note?: string }[] }) =>
+    put<{ expId: number }>(`/api/expense/${id}`, b),
+  expenseCancel: (id: number, reason = '') => post<{ ok: true }>(`/api/expense/${id}/cancel`, { reason }),
+  expenseLedgers: () => get<{ value: any; label: string }[]>('/api/docs/205/combo/LEDID'),
+
+  // Party Order
+  partyRows: (start?: string, end?: string) => get<{ rows: PartyRow[]; total: number; start: string; end: string }>(`/api/party-order${qs({ start, end })}`),
+  partyDetail: (id: number) => get<{ header: Record<string, any>; lines: Record<string, any>[] }>(`/api/party-order/${id}`),
+  partyCreate: (b: PartyBody) => post<{ pordId: number; pordNo: number }>('/api/party-order', b),
+  partyUpdate: (id: number, b: PartyBody) => put<{ pordId: number }>(`/api/party-order/${id}`, b),
+  partyCancel: (id: number, reason = '') => post<{ ok: true }>(`/api/party-order/${id}/cancel`, { reason }),
+
+  // Production Issue Entry
+  issueItems: (q = '') => get<ItemLookup[]>(`/api/production-issue/items${qs({ q })}`),
+  issueRows: (start?: string, end?: string) => get<{ rows: IssueRow[]; total: number; start: string; end: string }>(`/api/production-issue${qs({ start, end })}`),
+  issueDetail: (id: number) => get<{ header: Record<string, any>; lines: Record<string, any>[] }>(`/api/production-issue/${id}`),
+  issueCreate: (b: { refNo: string; refDate?: string | null; remarks: string; lines: { itemId: number; uomId?: number | null; qty: number; note?: string }[] }) =>
+    post<{ pissId: number; pissNo: number }>('/api/production-issue', b),
+  issueUpdate: (id: number, b: { refNo: string; refDate?: string | null; remarks: string; lines: { itemId: number; uomId?: number | null; qty: number; note?: string }[] }) =>
+    put<{ pissId: number }>(`/api/production-issue/${id}`, b),
+  issueCancel: (id: number, reason = '') => post<{ ok: true }>(`/api/production-issue/${id}/cancel`, { reason }),
+
+  // Purchase Bill
+  purchaseItems: (q = '') => get<ItemLookup[]>(`/api/purchase/items${qs({ q })}`),
+  suppliers: (q = '') => get<SupplierLookup[]>(`/api/purchase/suppliers${qs({ q })}`),
+  purchaseRows: (start?: string, end?: string) => get<{ rows: PurchaseRow[]; total: number; start: string; end: string }>(`/api/purchase${qs({ start, end })}`),
+  purchaseDetail: (id: number) => get<{ header: Record<string, any>; lines: Record<string, any>[] }>(`/api/purchase/${id}`),
+  purchaseCreate: (b: PurchaseBody) => post<{ pbId: number; pbNo: number }>('/api/purchase', b),
+  purchaseUpdate: (id: number, b: PurchaseBody) => put<{ pbId: number }>(`/api/purchase/${id}`, b),
+  purchaseCancel: (id: number, reason = '') => post<{ ok: true }>(`/api/purchase/${id}/cancel`, { reason }),
+
+  // Printing
+  printAgentUrl: (origin: string) => `/api/print/agent${qs({ origin })}`,
+  printers: () => get<PrinterRow[]>('/api/printers'),
+  printerCreate: (b: { name: string; stationHost?: string; agentPrinter: string }) => post<{ printerId: number }>('/api/printers', b),
+  printerUpdate: (id: number, b: { name: string; stationHost?: string; agentPrinter: string }) => put<{ updated: number }>(`/api/printers/${id}`, b),
+  printerDeactivate: (id: number) => request<{ updated: number }>('DELETE', `/api/printers/${id}`),
+  kcatPrinters: () => get<{ KCatID: number; PrinterID: number }[]>('/api/kcat/printers'),
+  bcatPrinters: () => get<{ BCatID: number; PrinterID: number }[]>('/api/bcat/printers'),
+  setKcatPrinter: (kcatId: number, printerId: number | null) => put(`/api/kcat/${kcatId}/printer`, { printerId }),
+  setBcatPrinter: (bcatId: number, printerId: number | null) => put(`/api/bcat/${bcatId}/printer`, { printerId }),
+  kotPrintPages: (kotId: number, kcatId: number) => get<PrintPages>(`/api/print/kot/${kotId}/${kcatId}`),
+  billPrintPages: (tableId: number, printerId?: number) => get<PrintPages>(`/api/print/bill/${tableId}${qs({ printerId })}`),
+
+  // User Master
+  users: () => get<{ UserID: number; LoginName: string; UserName: string }[]>('/api/users'),
+  userRights: (userId: number) => get<UserRights>(`/api/users/${userId}/rights`),
+  setUserRights: (userId: number, b: { modules: Record<string, boolean>; actions: Record<string, boolean> }) =>
+    put<{ ok: true }>(`/api/users/${userId}/rights`, b),
+}
+
+export interface UserRights {
+  user: { UserID: number; LoginName: string; UserName: string }; isAdmin: boolean
+  modules: Record<string, boolean>; actions: Record<string, boolean>
+}
+
+export interface PrinterRow { PrinterID: number; Name: string; StationHost: string; AgentPrinter: string; Inactive: string }
+export interface PrintPages { printerName: string | null; pages: { png: string; w: number; h: number }[] }
+export interface DesignerFieldBody {
+  code: string; caption: string; section: string; dataType: string; width?: number | null; decimals: number
+  mandatory: boolean; hidden: boolean; readOnly: boolean; formula?: string | null; list?: string[] | null
+  combo?: { table: string; valueField: string; displayCols: string[] } | null; default?: string | null
+  tooltip?: string | null; order: number
+}
+
+interface PartyBody {
+  name: string; address: string; kindAttn: string; phone: string; mobile: string; landmark: string
+  funDate: string; funTime: string; priceCat: string; noOfPax: number; orderTakenBy: string; noOfWaiters: number
+  cgstPer: number; sgstPer: number; otherAmt: number; remarks1: string; remarks2: string; remarks3: string
+  lines: { itemId: number; qty: number; rate: number }[]
+}
+interface PurchaseBody {
+  supplierId: number; addressId?: number; suppDocNo: string; suppDocDate?: string | null; remarks: string
+  lines: { itemId: number; uomId?: number | null; qty: number; convFact: number; rate: number }[]
 }
 
 export const money = (v: number | null | undefined, dp = 2) =>

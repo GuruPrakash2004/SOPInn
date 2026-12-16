@@ -4,14 +4,15 @@
  * mandatory, list, combo, formula). Plus the Item Master with rates per price category.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { Pencil, Plus, Search } from 'lucide-react'
-import { api, money, type DocField, type DocInfo, type MasterRows } from '../api'
+import { Pencil, Plus, Search, Settings2, Trash2 } from 'lucide-react'
+import { api, money, type DocField, type DocInfo, type DocSchema, type MasterRows, type PrinterRow } from '../api'
 import { useLiveStore } from '../store/live'
 import { useSession } from '../store/session'
 import { Empty, Modal, PageHeader, Spinner, toast } from '../ui/kit'
 import { clearMenuCache } from '../ui/OrderComposer'
+import { useLive } from '../ws'
 
-function FieldInput({ docId, f, value, onChange }: { docId: number; f: DocField | null; value: any; onChange: (v: any) => void }) {
+export function FieldInput({ docId, f, value, onChange }: { docId: number; f: DocField | null; value: any; onChange: (v: any) => void }) {
   const [opts, setOpts] = useState<{ value: any; label: string }[] | null>(null)
   useEffect(() => { if (f?.combo) api.docCombo(docId, f.code).then(setOpts).catch(() => setOpts([])) }, [docId, f])
   if (f?.list) return <select className="field !py-2" value={value ?? ''} onChange={(e) => onChange(e.target.value)}><option value="" />{f.list.map((o) => <option key={o}>{o}</option>)}</select>
@@ -20,13 +21,151 @@ function FieldInput({ docId, f, value, onChange }: { docId: number; f: DocField 
   return <input className="field !py-2" type={f?.dataType === 'Numeric' ? 'number' : 'text'} maxLength={f?.width || undefined} readOnly={f?.readOnly} value={value ?? ''} onChange={(e) => onChange(f?.dataType === 'Numeric' ? (e.target.value === '' ? '' : Number(e.target.value)) : e.target.value)} />
 }
 
+// ---------------------------------------------------------------- field designer (admin)
+// PosInn's equivalent of the legacy DNDocDsgr.exe: create/edit/delete the designer fields
+// (UtlDocDsgrFlds) behind any document's forms, masters and totals.
+interface FieldForm {
+  fldId: number | null; code: string; caption: string; section: string; dataType: string
+  width: string; decimals: number; mandatory: boolean; hidden: boolean; readOnly: boolean
+  formula: string; list: string; comboTable: string; comboValue: string; comboDisplay: string
+  default: string; tooltip: string; order: number
+}
+const blankField = (order: number): FieldForm => ({
+  fldId: null, code: '', caption: '', section: 'Header', dataType: 'Text', width: '', decimals: 0,
+  mandatory: false, hidden: false, readOnly: false, formula: '', list: '', comboTable: '', comboValue: '',
+  comboDisplay: '', default: '', tooltip: '', order,
+})
+const fieldToForm = (f: DocField): FieldForm => ({
+  fldId: f.fldId, code: f.code, caption: f.caption, section: f.section, dataType: f.dataType,
+  width: f.width ? String(f.width) : '', decimals: f.decimals, mandatory: f.mandatory, hidden: f.hidden,
+  readOnly: f.readOnly, formula: f.formula ?? '', list: (f.list ?? []).join('|'),
+  comboTable: f.combo?.table ?? '', comboValue: f.combo?.valueField ?? '', comboDisplay: (f.combo?.displayCols ?? []).join(','),
+  default: f.default ?? '', tooltip: f.tooltip ?? '', order: f.order,
+})
+
+export function FieldDesignerModal({ open, onClose, docId, docName }: { open: boolean; onClose: () => void; docId: number; docName: string }) {
+  const [doc, setDoc] = useState<DocSchema | null>(null)
+  const [form, setForm] = useState<FieldForm | null>(null)
+  const [busy, setBusy] = useState(false)
+  const load = () => api.designerFields(docId).then(setDoc).catch(toast.err)
+  useEffect(() => { if (open) { setDoc(null); setForm(null); void load() } }, [open, docId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const fields = useMemo(() => [...(doc?.fields ?? [])].sort((a, b) => a.order - b.order), [doc])
+
+  async function save() {
+    if (!form) return
+    if (!form.code.trim()) { toast.err('Field code is required'); return }
+    const body = {
+      code: form.code.trim(), caption: form.caption.trim(), section: form.section, dataType: form.dataType,
+      width: form.width ? Number(form.width) : null, decimals: form.decimals, mandatory: form.mandatory,
+      hidden: form.hidden, readOnly: form.readOnly, formula: form.formula.trim() || null,
+      list: form.list.trim() ? form.list.split('|').map((s) => s.trim()).filter(Boolean) : null,
+      combo: form.comboTable.trim() ? { table: form.comboTable.trim(), valueField: form.comboValue.trim(), displayCols: form.comboDisplay.split(',').map((s) => s.trim()).filter(Boolean) } : null,
+      default: form.default.trim() || null, tooltip: form.tooltip.trim() || null, order: form.order,
+    }
+    setBusy(true)
+    try {
+      if (form.fldId == null) await api.designerFieldCreate(docId, body)
+      else await api.designerFieldUpdate(docId, form.fldId, body)
+      toast.ok('Field saved')
+      setForm(null)
+      void load()
+    } catch (e) { toast.err(e) } finally { setBusy(false) }
+  }
+  async function remove(f: DocField) {
+    if (!confirm(`Delete field "${f.caption}"? This removes it from ${docName} everywhere.`)) return
+    try { await api.designerFieldDelete(docId, f.fldId); toast.ok('Field deleted'); void load() } catch (e) { toast.err(e) }
+  }
+
+  return (
+    <Modal open={open} onClose={onClose} title={`Field designer · ${docName}`}>
+      <div className="max-h-[75vh] min-w-[640px] overflow-auto p-6">
+        {!doc ? <Spinner /> : form ? (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block"><span className="label">Field code *</span><input className="field mt-1 !py-2" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} /></label>
+              <label className="block"><span className="label">Caption</span><input className="field mt-1 !py-2" value={form.caption} onChange={(e) => setForm({ ...form, caption: e.target.value })} /></label>
+              <label className="block"><span className="label">Section</span>
+                <select className="field mt-1 !py-2" value={form.section} onChange={(e) => setForm({ ...form, section: e.target.value })}>
+                  {['Header', 'Detail', 'Footer', 'Total'].map((s) => <option key={s}>{s}</option>)}
+                </select></label>
+              <label className="block"><span className="label">Data type</span>
+                <select className="field mt-1 !py-2" value={form.dataType} onChange={(e) => setForm({ ...form, dataType: e.target.value })}>
+                  {['Text', 'Numeric', 'Date'].map((s) => <option key={s}>{s}</option>)}
+                </select></label>
+              <label className="block"><span className="label">Width</span><input className="field mt-1 !py-2" type="number" value={form.width} onChange={(e) => setForm({ ...form, width: e.target.value })} /></label>
+              <label className="block"><span className="label">Decimals</span><input className="field mt-1 !py-2" type="number" value={form.decimals} onChange={(e) => setForm({ ...form, decimals: Number(e.target.value) || 0 })} /></label>
+              <label className="block"><span className="label">Order</span><input className="field mt-1 !py-2" type="number" value={form.order} onChange={(e) => setForm({ ...form, order: Number(e.target.value) || 0 })} /></label>
+              <label className="block"><span className="label">Default value</span><input className="field mt-1 !py-2" value={form.default} onChange={(e) => setForm({ ...form, default: e.target.value })} /></label>
+            </div>
+            <label className="block"><span className="label">Formula (read-only field, computed)</span><input className="field mt-1 !py-2" value={form.formula} onChange={(e) => setForm({ ...form, formula: e.target.value })} /></label>
+            <label className="block"><span className="label">Fixed list, pipe-separated (e.g. Y|N)</span><input className="field mt-1 !py-2" value={form.list} onChange={(e) => setForm({ ...form, list: e.target.value })} /></label>
+            <div className="grid grid-cols-3 gap-3">
+              <label className="block"><span className="label">Combo table</span><input className="field mt-1 !py-2" value={form.comboTable} onChange={(e) => setForm({ ...form, comboTable: e.target.value })} /></label>
+              <label className="block"><span className="label">Combo value field</span><input className="field mt-1 !py-2" value={form.comboValue} onChange={(e) => setForm({ ...form, comboValue: e.target.value })} /></label>
+              <label className="block"><span className="label">Combo display cols (comma)</span><input className="field mt-1 !py-2" value={form.comboDisplay} onChange={(e) => setForm({ ...form, comboDisplay: e.target.value })} /></label>
+            </div>
+            <label className="block"><span className="label">Tooltip</span><input className="field mt-1 !py-2" value={form.tooltip} onChange={(e) => setForm({ ...form, tooltip: e.target.value })} /></label>
+            <div className="flex flex-wrap gap-4 text-sm text-sand">
+              <label className="flex items-center gap-2"><input type="checkbox" checked={form.mandatory} onChange={(e) => setForm({ ...form, mandatory: e.target.checked })} /> Mandatory</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={form.hidden} onChange={(e) => setForm({ ...form, hidden: e.target.checked })} /> Hidden</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={form.readOnly} onChange={(e) => setForm({ ...form, readOnly: e.target.checked })} /> Read-only</label>
+            </div>
+            <div className="flex justify-end gap-2 pt-2"><button className="btn-ghost" onClick={() => setForm(null)}>Cancel</button><button className="btn-primary" disabled={busy} onClick={save}>{busy && <Spinner />}Save</button></div>
+          </div>
+        ) : (
+          <>
+            <div className="mb-3 flex items-center justify-between">
+              <div className="text-xs text-mute">{fields.length} field{fields.length === 1 ? '' : 's'} · {doc.hdrTable}{doc.dtlTable ? ` / ${doc.dtlTable}` : ''}</div>
+              <button className="btn-primary !py-1.5 !px-3 text-xs" onClick={() => setForm(blankField((fields.at(-1)?.order ?? 0) + 10))}><Plus size={14} /> Add field</button>
+            </div>
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-bark text-left text-xs text-mute"><tr><th className="px-2 py-1.5">Code</th><th>Caption</th><th>Section</th><th>Type</th><th>Flags</th><th /></tr></thead>
+              <tbody className="divide-y divide-line-soft">
+                {fields.map((f) => (
+                  <tr key={f.fldId}>
+                    <td className="px-2 py-1.5 font-mono text-xs text-cream">{f.code}</td>
+                    <td className="text-cream">{f.caption}</td>
+                    <td className="text-sand">{f.section}</td>
+                    <td className="text-sand">{f.dataType}</td>
+                    <td className="text-xs text-mute">{[f.mandatory && 'Mandatory', f.hidden && 'Hidden', f.readOnly && 'Read-only', f.combo && 'Combo', f.formula && 'Formula'].filter(Boolean).join(', ')}</td>
+                    <td className="px-2 text-right">
+                      <button className="rounded-md p-1.5 text-sand hover:bg-walnut" aria-label="Edit" onClick={() => setForm(fieldToForm(f))}><Pencil size={14} /></button>
+                      <button className="rounded-md p-1.5 text-bill hover:bg-walnut" aria-label="Delete" onClick={() => void remove(f)}><Trash2 size={14} /></button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!fields.length && <Empty title="No fields yet" />}
+          </>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
+// documents whose rows can have a default print-agent printer assigned (kitchen / bill category)
+const PRINTER_CAT: Record<number, 'kcat' | 'bcat'> = { 43: 'kcat', 39: 'bcat' }
+
 function SimpleMaster({ doc }: { doc: DocInfo }) {
+  const isAdmin = useSession((s) => s.user?.rights.admin)
   const [m, setM] = useState<MasterRows | null>(null)
-  const [edit, setEdit] = useState<{ id: number | null; values: Record<string, any>; inactive: boolean } | null>(null)
+  const [edit, setEdit] = useState<{ id: number | null; values: Record<string, any>; inactive: boolean; printerId: number | null } | null>(null)
   const [q, setQ] = useState('')
   const [busy, setBusy] = useState(false)
+  const [showFields, setShowFields] = useState(false)
+  const [printers, setPrinters] = useState<PrinterRow[]>([])
+  const [assign, setAssign] = useState<Record<number, number>>({})
+  const printerCat = PRINTER_CAT[doc.docId]
   const load = () => api.masterRows(doc.docId).then(setM).catch(toast.err)
   useEffect(() => { setM(null); void load() }, [doc.docId]) // eslint-disable-line react-hooks/exhaustive-deps
+  useLive(['designer.changed'], () => void load())
+  useEffect(() => {
+    if (!printerCat) return
+    void api.printers().then(setPrinters).catch(() => {})
+    const list = printerCat === 'kcat' ? api.kcatPrinters() : api.bcatPrinters()
+    void list.then((rows) => setAssign(Object.fromEntries(rows.map((r: any) => [r.KCatID ?? r.BCatID, r.PrinterID])))).catch(() => {})
+  }, [printerCat])
 
   const fieldMeta = (col: string) => m?.doc.fields.find((f) => f.code.toUpperCase() === col.toUpperCase()) ?? null
   const caption = (col: string) => (col === m?.codeField ? 'Code' : fieldMeta(col)?.caption ?? col)
@@ -36,8 +175,14 @@ function SimpleMaster({ doc }: { doc: DocInfo }) {
     if (!edit || !m) return
     setBusy(true)
     try {
-      if (edit.id == null) await api.masterCreate(doc.docId, edit.values, edit.inactive)
-      else await api.masterUpdate(doc.docId, edit.id, edit.values, edit.inactive)
+      let id = edit.id
+      if (id == null) id = (await api.masterCreate(doc.docId, edit.values, edit.inactive)).id
+      else await api.masterUpdate(doc.docId, id, edit.values, edit.inactive)
+      if (printerCat && id != null) {
+        if (printerCat === 'kcat') await api.setKcatPrinter(id, edit.printerId)
+        else await api.setBcatPrinter(id, edit.printerId)
+        setAssign((a) => ({ ...a, [id as number]: edit.printerId as number }))
+      }
       toast.ok('Saved')
       setEdit(null)
       void load()
@@ -55,8 +200,10 @@ function SimpleMaster({ doc }: { doc: DocInfo }) {
           <div className="text-xs text-mute">Document {doc.docId} · table {doc.hdrTable} · {m.doc.fields.length} designer field{m.doc.fields.length === 1 ? '' : 's'}</div>
         </div>
         <div className="relative"><Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-mute" /><input className="field !w-52 !py-2 !pl-8" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-        <button className="btn-primary" onClick={() => setEdit({ id: null, values: {}, inactive: false })}><Plus size={16} /> Add</button>
+        {isAdmin && <button className="btn-ghost" onClick={() => setShowFields(true)} title="Create, edit or delete this document's designer fields"><Settings2 size={16} /> Fields</button>}
+        <button className="btn-primary" onClick={() => setEdit({ id: null, values: {}, inactive: false, printerId: null })}><Plus size={16} /> Add</button>
       </div>
+      <FieldDesignerModal open={showFields} onClose={() => setShowFields(false)} docId={doc.docId} docName={doc.name} />
       <div className="max-h-[60vh] overflow-auto">
         <table className="w-full text-sm">
           <thead className="sticky top-0 bg-bark text-left text-xs text-mute"><tr>{m.fields.map((f) => <th key={f} className="px-2 py-2 font-medium">{caption(f)}</th>)}<th className="px-2">Status</th><th /></tr></thead>
@@ -67,7 +214,7 @@ function SimpleMaster({ doc }: { doc: DocInfo }) {
                 <tr key={r[m.idField]} className={inactive ? 'opacity-50' : ''}>
                   {m.fields.map((f) => <td key={f} className="px-2 py-2 text-cream">{String(r[f] ?? '')}</td>)}
                   <td className="px-2"><span className={`rounded-full px-2 py-0.5 text-xs ${inactive ? 'bg-walnut text-mute' : 'bg-free/15 text-free'}`}>{inactive ? 'Inactive' : 'Active'}</span></td>
-                  <td className="px-2 text-right"><button className="rounded-md p-1.5 text-sand hover:bg-walnut" aria-label="Edit" onClick={() => setEdit({ id: r[m.idField], values: Object.fromEntries(m.fields.map((f) => [f, r[f]])), inactive })}><Pencil size={14} /></button></td>
+                  <td className="px-2 text-right"><button className="rounded-md p-1.5 text-sand hover:bg-walnut" aria-label="Edit" onClick={() => setEdit({ id: r[m.idField], values: Object.fromEntries(m.fields.map((f) => [f, r[f]])), inactive, printerId: assign[r[m.idField]] ?? null })}><Pencil size={14} /></button></td>
                 </tr>
               )
             })}
@@ -88,6 +235,16 @@ function SimpleMaster({ doc }: { doc: DocInfo }) {
                 </label>
               )
             })}
+            {printerCat && (
+              <label className="block">
+                <span className="label">Default printer</span>
+                <select className="field mt-1 !py-2" value={edit.printerId ?? ''} onChange={(e) => setEdit({ ...edit, printerId: e.target.value === '' ? null : Number(e.target.value) })}>
+                  <option value="">This counter's own default printer</option>
+                  {printers.map((p) => <option key={p.PrinterID} value={p.PrinterID}>{p.Name}</option>)}
+                </select>
+                <span className="mt-1 block text-[11px] text-mute">Which printer a KOT for this {printerCat === 'kcat' ? 'kitchen station' : 'bill category'} prints to via the local print agent.</span>
+              </label>
+            )}
             <label className="flex items-center gap-2 text-sm text-sand"><input type="checkbox" checked={edit.inactive} onChange={(e) => setEdit({ ...edit, inactive: e.target.checked })} /> Inactive (kept for history, hidden from ordering)</label>
             <div className="flex justify-end gap-2 pt-2"><button className="btn-ghost" onClick={() => setEdit(null)}>Cancel</button><button className="btn-primary" disabled={busy} onClick={save}>{busy && <Spinner />}Save</button></div>
           </div>
@@ -103,6 +260,7 @@ function ItemMaster() {
   const [edit, setEdit] = useState<any | null>(null)
   const [busy, setBusy] = useState(false)
   useEffect(() => { const t = setTimeout(() => api.items(q).then(setD).catch(toast.err), 250); return () => clearTimeout(t) }, [q])
+  useLive(['designer.changed'], () => void api.items(q).then(setD).catch(() => {}))
   const designer = d?.doc.fields.filter((f) => f.section === 'Header') ?? []
 
   async function save() {
@@ -209,10 +367,100 @@ function SampleData() {
   )
 }
 
+function PrinterMaster() {
+  const [list, setList] = useState<PrinterRow[] | null>(null)
+  const [edit, setEdit] = useState<{ id: number | null; name: string; stationHost: string; agentPrinter: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const load = () => api.printers().then(setList).catch(toast.err)
+  useEffect(() => { void load() }, [])
+
+  async function save() {
+    if (!edit) return
+    if (!edit.name.trim() || !edit.agentPrinter.trim()) { toast.err('Name and the Windows printer name are required'); return }
+    setBusy(true)
+    try {
+      const b = { name: edit.name.trim(), stationHost: edit.stationHost.trim(), agentPrinter: edit.agentPrinter.trim() }
+      if (edit.id == null) await api.printerCreate(b)
+      else await api.printerUpdate(edit.id, b)
+      toast.ok('Printer saved')
+      setEdit(null)
+      void load()
+    } catch (e) { toast.err(e) } finally { setBusy(false) }
+  }
+  async function remove(p: PrinterRow) {
+    if (!confirm(`Remove printer "${p.Name}"? Any kitchen/bill category using it falls back to the counter's own default printer.`)) return
+    try { await api.printerDeactivate(p.PrinterID); toast.ok('Printer removed'); void load() } catch (e) { toast.err(e) }
+  }
+
+  return (
+    <div className="panel p-5">
+      <div className="mb-4 flex items-center gap-3">
+        <div className="mr-auto">
+          <div className="font-semibold text-cream">Printers <span className="text-mute">({list?.length ?? 0})</span></div>
+          <div className="text-xs text-mute">Each row is one physical printer, reached through the print agent running on its counter PC. Assign these to a KOT category or bill category from that master's edit screen.</div>
+        </div>
+        <button className="btn-primary" onClick={() => setEdit({ id: null, name: '', stationHost: '', agentPrinter: '' })}><Plus size={16} /> Add printer</button>
+      </div>
+      {!list ? <Spinner /> : (
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs text-mute"><tr><th className="px-2 py-2">Name</th><th>Counter PC</th><th>Windows printer name</th><th /></tr></thead>
+          <tbody className="divide-y divide-line-soft">
+            {list.map((p) => (
+              <tr key={p.PrinterID}>
+                <td className="px-2 py-2 text-cream">{p.Name}</td>
+                <td className="text-sand">{p.StationHost || '—'}</td>
+                <td className="font-mono text-xs text-sand">{p.AgentPrinter}</td>
+                <td className="px-2 text-right">
+                  <button className="rounded-md p-1.5 text-sand hover:bg-walnut" aria-label="Edit" onClick={() => setEdit({ id: p.PrinterID, name: p.Name, stationHost: p.StationHost ?? '', agentPrinter: p.AgentPrinter })}><Pencil size={14} /></button>
+                  <button className="rounded-md p-1.5 text-bill hover:bg-walnut" aria-label="Remove" onClick={() => void remove(p)}><Trash2 size={14} /></button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {list && !list.length && <Empty title="No printers registered yet" />}
+      <Modal open={!!edit} onClose={() => setEdit(null)} title={edit?.id == null ? 'New printer' : 'Edit printer'}>
+        {edit && (
+          <div className="space-y-3 p-6">
+            <label className="block"><span className="label">Name *</span><input className="field mt-1 !py-2" placeholder="e.g. Kitchen - Hot" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
+            <label className="block"><span className="label">Counter PC (informational)</span><input className="field mt-1 !py-2" placeholder="e.g. Kitchen-PC" value={edit.stationHost} onChange={(e) => setEdit({ ...edit, stationHost: e.target.value })} /></label>
+            <label className="block">
+              <span className="label">Windows printer name *</span>
+              <input className="field mt-1 !py-2" placeholder="Exactly as it appears in that PC's print agent" value={edit.agentPrinter} onChange={(e) => setEdit({ ...edit, agentPrinter: e.target.value })} />
+              <span className="mt-1 block text-[11px] text-mute">Open Settings → Download print agent on that counter PC first, then check its printer list (it prints what Windows calls it).</span>
+            </label>
+            <div className="flex justify-end gap-2 pt-2"><button className="btn-ghost" onClick={() => setEdit(null)}>Cancel</button><button className="btn-primary" disabled={busy} onClick={save}>{busy && <Spinner />}Save</button></div>
+          </div>
+        )}
+      </Modal>
+    </div>
+  )
+}
+
+function DesignerOnly({ doc }: { doc: DocInfo }) {
+  const isAdmin = useSession((s) => s.user?.rights.admin)
+  const [showFields, setShowFields] = useState(false)
+  return (
+    <div className="panel p-5">
+      <div className="mb-4 flex items-center gap-3">
+        <div className="mr-auto">
+          <div className="font-semibold text-cream">{doc.name}</div>
+          <div className="text-xs text-mute">Document {doc.docId} · {doc.hdrTable}{doc.dtlTable ? ` / ${doc.dtlTable}` : ''} · {doc.fields} designer field{doc.fields === 1 ? '' : 's'}</div>
+        </div>
+        {isAdmin && <button className="btn-primary" onClick={() => setShowFields(true)}><Settings2 size={16} /> Manage fields</button>}
+      </div>
+      <p className="text-sm text-mute">PosInn doesn't have a row-list screen for this document, but its designer fields (captions, formulas, combos) can still be managed here — the same UtlDocDsgrFlds rows the legacy DNDocDsgr.exe edits.</p>
+      <FieldDesignerModal open={showFields} onClose={() => setShowFields(false)} docId={doc.docId} docName={doc.name} />
+    </div>
+  )
+}
+
 export default function Masters() {
   const [docs, setDocs] = useState<DocInfo[] | null>(null)
   const [sel, setSel] = useState<number>(40)
   useEffect(() => { api.docs().then(setDocs).catch(toast.err) }, [])
+  useLive(['designer.changed'], () => void api.docs().then(setDocs).catch(() => {}))
   const masters = (docs ?? []).filter((d) => d.editable)
   const all = (docs ?? []).filter((d) => !d.editable && d.docId !== 2)
   const doc = docs?.find((d) => d.docId === sel)
@@ -225,10 +473,17 @@ export default function Masters() {
           <div className="label px-3 py-2">Masters</div>
           <button onClick={() => setSel(2)} className={`block w-full rounded-xl px-3 py-2 text-left text-sm ${sel === 2 ? 'bg-brass/15 text-cream' : 'text-sand hover:bg-walnut'}`}>Item Master</button>
           {masters.map((d) => <button key={d.docId} onClick={() => setSel(d.docId)} className={`block w-full rounded-xl px-3 py-2 text-left text-sm ${sel === d.docId ? 'bg-brass/15 text-cream' : 'text-sand hover:bg-walnut'}`}>{d.name}</button>)}
+          <button onClick={() => setSel(-1)} className={`block w-full rounded-xl px-3 py-2 text-left text-sm ${sel === -1 ? 'bg-brass/15 text-cream' : 'text-sand hover:bg-walnut'}`}>Printers</button>
           <div className="label px-3 pb-1 pt-4">Other designer documents</div>
-          <div className="max-h-64 overflow-y-auto px-3 pb-2 text-xs text-mute">{all.map((d) => <div key={d.docId} className="py-0.5">{d.docId} · {d.name} <span className="opacity-60">({d.fields} fields)</span></div>)}</div>
+          <div className="max-h-64 overflow-y-auto pb-2 text-xs">
+            {all.map((d) => (
+              <button key={d.docId} onClick={() => setSel(d.docId)} className={`block w-full truncate rounded-xl px-3 py-1 text-left ${sel === d.docId ? 'bg-brass/15 text-cream' : 'text-mute hover:bg-walnut hover:text-sand'}`}>
+                {d.docId} · {d.name} <span className="opacity-60">({d.fields} fields)</span>
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="min-w-0">{!docs ? <Spinner /> : sel === 2 ? <ItemMaster /> : doc ? <SimpleMaster doc={doc} /> : null}</div>
+        <div className="min-w-0">{!docs ? <Spinner /> : sel === 2 ? <ItemMaster /> : sel === -1 ? <PrinterMaster /> : doc?.editable ? <SimpleMaster doc={doc} /> : doc ? <DesignerOnly doc={doc} /> : null}</div>
       </div>
     </div>
   )

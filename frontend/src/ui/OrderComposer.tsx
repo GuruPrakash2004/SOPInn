@@ -4,9 +4,11 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Clock, Minus, Pencil, Plus, Printer, Search, Send, StickyNote, Trash, User, Utensils, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Clock, Minus, Pencil, Plus, Printer, Search, Send, StickyNote, Trash, User, Utensils, X } from 'lucide-react'
 import { api, money, type DocSchema, type Menu, type MenuItem, type Station, type TableLive, type Waiter } from '../api'
 import { compute } from '../docformula'
+import { useStage } from '../store/stage'
+import { useLive } from '../ws'
 import { foodPhoto, groupTint } from './food'
 import { Spinner, toast } from './kit'
 import { SentItems, useTableOrder } from './TableOrder'
@@ -14,12 +16,16 @@ import { SentItems, useTableOrder } from './TableOrder'
 export interface Line { key: string; item: MenuItem; qty: number; note: string; modifiers: string[] }
 
 let schemaCache: Promise<DocSchema> | null = null
+let designerGen = 0
+const bumpDesignerGen = () => ++designerGen
 export const invoiceSchema = () => (schemaCache ??= api.docSchema(200))
 
 /** Estimate the bill with the doc-designer Invoice (doc 200) formulas, exactly as the server does. */
 export function useEstimate(lines: { amount: number; bcat: number }[], discPer = 0) {
   const [schema, setSchema] = useState<DocSchema | null>(null)
-  useEffect(() => { invoiceSchema().then(setSchema).catch(() => {}) }, [])
+  const [gen, setGen] = useState(designerGen)
+  useLive(['designer.changed'], () => { schemaCache = null; setGen(bumpDesignerGen()) })
+  useEffect(() => { invoiceSchema().then(setSchema).catch(() => {}) }, [gen])
   return useMemo(() => {
     if (!schema) return null
     const det = lines.map((l) => ({ SVTPRODAMOUNT: l.amount, BCATID: l.bcat }))
@@ -30,11 +36,13 @@ export function useEstimate(lines: { amount: number; bcat: number }[], discPer =
 let menuCache: Record<number, Promise<Menu>> = {}
 export function useMenu(tableId?: number | null) {
   const [menu, setMenu] = useState<Menu | null>(null)
+  const [gen, setGen] = useState(designerGen)
+  useLive(['designer.changed'], () => { clearMenuCache(); setGen(bumpDesignerGen()) })
   useEffect(() => {
     const k = tableId ?? 0
     menuCache[k] ??= api.menu(tableId ?? undefined)
     menuCache[k].then(setMenu).catch((e) => { delete menuCache[k]; toast.err(e) })
-  }, [tableId])
+  }, [tableId, gen])
   return menu
 }
 export const clearMenuCache = () => { menuCache = {} }
@@ -138,7 +146,7 @@ export function OrderComposer({
   const setLines = (next: Line[] | ((ls: Line[]) => Line[])) =>
     setDrafts((d) => ({ ...d, [draftKey]: typeof next === 'function' ? next(d[draftKey] ?? []) : next }))
   const [waiterId, setWaiterId] = useState<number | null>(defaultWaiterId ?? null)
-  const [pax, setPax] = useState(2)
+  const [pax, setPax] = useState(1)
   const [busy, setBusy] = useState(false)
   const [noteFor, setNoteFor] = useState<string | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -147,9 +155,11 @@ export function OrderComposer({
   const stations = useStations()
   const { order, reload } = useTableOrder(showSent && tableId ? tableId : null)
   const sent = order && order.tableId === tableId ? order : null
+  const spanEnabled = useStage((s) => s.panelSpanEnabled)
+  const [cartCollapsed, setCartCollapsed] = useState(false)
 
   useEffect(() => { setLines([]) }, [resetKey]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setNoteFor(null); setKitchenNote(''); setPax(table?.pax || 2) }, [tableId]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setNoteFor(null); setKitchenNote(''); setPax(table?.pax || 1) }, [tableId]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setWaiterId(defaultWaiterId ?? null) }, [tableId, defaultWaiterId])
 
   const items = useMemo(() => {
@@ -266,12 +276,25 @@ export function OrderComposer({
       </section>
 
       {/* order */}
-      <aside className={`flex min-h-0 shrink-0 flex-col rounded-2xl border border-line-soft bg-bark ${compact ? 'max-h-[52%]' : 'lg:w-[340px]'}`}>
+      {spanEnabled && cartCollapsed ? (
+        <button onClick={() => setCartCollapsed(false)} title="Show order" aria-label="Show order"
+          className="flex w-9 shrink-0 flex-col items-center gap-2 rounded-2xl border border-line-soft bg-bark py-3 text-sand hover:text-cream">
+          <ChevronLeft size={16} />
+          <span className="rotate-180 text-[11px] font-semibold tracking-wide [writing-mode:vertical-rl]">{table ? `Table ${table.code}` : 'Order'}</span>
+          {lines.length > 0 && <span className="num rounded-full bg-brass px-1.5 text-[10px] font-bold text-onaccent">{lines.length}</span>}
+        </button>
+      ) : (
+      <aside className={`flex min-h-0 shrink-0 flex-col rounded-2xl border border-line-soft bg-bark ${compact ? 'max-h-[52%]' : 'max-h-[42vh] lg:max-h-none lg:w-[340px]'}`}>
         <div className="border-b border-line-soft px-4 py-2">
           <div className="flex items-center gap-2">
             <span className="text-lg font-bold text-cream">{table ? `Table ${table.code}` : 'New order'}</span>
             {table && <span className="rounded-full bg-brass/10 px-2 py-0.5 text-[11px] font-semibold text-brass">Dine-in</span>}
             <span className="ml-auto">{table?.since && table.state !== 'free' && <Elapsed since={table.since} />}</span>
+            {spanEnabled && (
+              <button onClick={() => setCartCollapsed(true)} title="Hide order" aria-label="Hide order" className="rounded-lg p-1 text-sand hover:bg-walnut hover:text-cream">
+                <ChevronRight size={16} />
+              </button>
+            )}
           </div>
           {(tools || (table?.waiter && table.state !== 'free')) && (
             <div className="mt-1 flex items-center gap-2 text-xs text-sand">
@@ -364,6 +387,7 @@ export function OrderComposer({
           </div>
         </div>
       </aside>
+      )}
     </div>
   )
 }

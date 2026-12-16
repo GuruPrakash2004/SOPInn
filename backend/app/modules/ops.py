@@ -26,6 +26,7 @@ from .meals import meal_periods
 
 KOT_WINDOW = 60000          # open orders are looked for in the most recent KOT ids only
 INVOICE_DOC, INVOICE_BC_DOC, WASTAGE_DOC = 200, 201, 206
+PARTY_ORDER_DOC, EXPENSE_DOC, PRODUCTION_ISSUE_DOC, PURCHASE_BILL_DOC = 202, 205, 213, 215
 NONVEG = re.compile(r"\b(CHICKEN|CKN|CHK|MUTTON|FISH|PRAWN|PRAWNS|EGG|KEEMA|LAMB|CRAB|NON[\s-]?VEG|BEEF|PORK|SQUID|TANGDI|APOLLO)\b", re.I)
 
 
@@ -66,6 +67,18 @@ def waiter_label(name: str | None, code: str | None = None) -> str:
 
 def added_by(user: dict[str, Any]) -> str:
     return (user.get("login") or get_settings().default_added_by)[:50]
+
+
+def item_search(conn: Connection, q: str, limit: int = 50) -> list[dict[str, Any]]:
+    """Item picker for non-menu transactions (production issue, purchase bill): all items, not just
+    ones shown on the ordering menu, with purchase rate and UOM for the detail line defaults."""
+    where, params = ["i.ItemID<>0"], {}
+    if q:
+        where.append("(i.ItemName LIKE :q OR i.ItemCode LIKE :q)")
+        params["q"] = f"%{q}%"
+    return rows(conn, f"""SELECT TOP {int(limit)} i.ItemID, i.ItemCode, i.ItemName, i.UOMID, u.UOMCode, ISNULL(i.PURRATE,0) PURRATE
+                          FROM MstItem i LEFT JOIN MstUOM u ON u.UOMID=i.UOMID
+                          WHERE {' AND '.join(where)} ORDER BY i.ItemName""", **params)
 
 
 def _hms() -> str:
@@ -117,7 +130,15 @@ def kds_status_map(conn: Connection, kot_ids: list[int]) -> dict[tuple[int, int]
     return {(r["KOTID"], r["KCatID"]): r for r in rows(conn, f"SELECT * FROM PinKdsTicket WHERE KOTID IN ({ph})", **p)}
 
 
+def kds_item_status_map(conn: Connection, kot_ids: list[int]) -> dict[tuple[int, int], dict[str, Any]]:
+    if not kot_ids:
+        return {}
+    ph, p = in_params("k", kot_ids)
+    return {(r["KOTID"], r["ItemID"]): r for r in rows(conn, f"SELECT * FROM PinKdsItem WHERE KOTID IN ({ph})", **p)}
+
+
 STALE_HOURS = 3  # a legacy KOT with no Kitchen Live status after this long has been served
+KDS_RANK = {"N": 0, "C": 1, "R": 2, "S": 3}
 
 
 def kot_kds_status(pin: dict[str, Any] | None, added_on: Any, billed: str | None = "N") -> str:
@@ -130,6 +151,23 @@ def kot_kds_status(pin: dict[str, Any] | None, added_on: Any, billed: str | None
     if added_on and dt.datetime.now() - added_on > dt.timedelta(hours=STALE_HOURS):
         return "S"
     return "N"
+
+
+def item_kds_status(item_pin: dict[str, Any] | None, fallback_status: str) -> str:
+    """An item with no PinKdsItem row of its own inherits the ticket's (group) status."""
+    return item_pin["Status"] if item_pin else fallback_status
+
+
+def kds_aggregate(statuses: list[str]) -> str:
+    """A ticket's lane placement, derived from its items: the weakest (least advanced) link,
+    except it only leaves a stage once every item has reached it."""
+    if all(s == "S" for s in statuses):
+        return "S"
+    if all(s in ("R", "S") for s in statuses):
+        return "R"
+    if all(s == "N" for s in statuses):
+        return "N"
+    return "C"
 
 
 def table_state(status: str, kots: list[dict[str, Any]], kds: dict[tuple[int, int], dict[str, Any]]) -> str:
@@ -714,6 +752,7 @@ def kds_tickets(conn: Connection, include_done: bool = False) -> list[dict[str, 
         ORDER BY h.KOTID, d.SlNo""", lo=lo, d=d0)
     kot_ids = sorted({r["KOTID"] for r in data})
     st = kds_status_map(conn, kot_ids)
+    item_st = kds_item_status_map(conn, kot_ids)
     tokens = {}
     if kot_ids:
         ph, p = in_params("k", kot_ids)
@@ -725,8 +764,6 @@ def kds_tickets(conn: Connection, include_done: bool = False) -> list[dict[str, 
         key = (r["KOTID"], r["KCatID"])
         pin = st.get(key)
         status = kot_kds_status(pin, r["AddedOn"], r["Billed"])
-        if status == "S" and not include_done:
-            continue
         t = tickets.get(key)
         if not t:
             created = r["AddedOn"]
@@ -742,16 +779,19 @@ def kds_tickets(conn: Connection, include_done: bool = False) -> list[dict[str, 
                 "token": tok and {"no": tok["TokenNo"], "name": tok["CustName"], "paid": tok["Paid"] == "Y"},
                 "parcel": (r["TblCode"] or "").lower() == "parcel", "overdueMin": overdue, "items": [],
             }
-        t["items"].append({"itemId": r["ItemID"], "name": r["ItemName"], "qty": r["KotQty"], "note": r["Remarks"]})
-    return sorted(tickets.values(), key=lambda t: (t["createdAt"], t["kotId"]))
+        item_status = item_kds_status(item_st.get((r["KOTID"], r["ItemID"])), status)
+        t["items"].append({"itemId": r["ItemID"], "name": r["ItemName"], "qty": r["KotQty"], "note": r["Remarks"], "status": item_status})
+    for t in tickets.values():
+        t["status"] = kds_aggregate([i["status"] for i in t["items"]])
+    out = [t for t in tickets.values() if include_done or t["status"] != "S"]
+    return sorted(out, key=lambda t: (t["createdAt"], t["kotId"]))
 
 
 NEXT_KDS = {"N": "C", "C": "R", "R": "S"}
 
 
-def kds_set(conn: Connection, user: dict[str, Any], kot_id: int, kcat_id: int, status: str) -> dict[str, Any]:
-    if status not in ("N", "C", "R", "S"):
-        raise HTTPException(400, "Status must be N, C, R or S")
+def _set_ticket_status(conn: Connection, user: dict[str, Any], kot_id: int, kcat_id: int, status: str) -> dict[str, Any]:
+    """Upsert the (KOT, station) status and the parcel-token aggregation. Does not touch per-item rows."""
     stamp = {"C": "StartedOn", "R": "ReadyOn", "S": "ServedOn"}.get(status)
     cur = one(conn, "SELECT Status FROM PinKdsTicket WITH (UPDLOCK) WHERE KOTID=:k AND KCatID=:c", k=kot_id, c=kcat_id)
     if cur:
@@ -774,6 +814,68 @@ def kds_set(conn: Connection, user: dict[str, Any], kot_id: int, kcat_id: int, s
                                   WHERE ISNULL(p.Status,'N') IN ('N','C')""", k=kot_id)
         execute(conn, "UPDATE PinToken SET Status=:s WHERE TokenID=:t", s="C" if pending else "R", t=tok["TokenID"])
     return {"kotId": kot_id, "kcatId": kcat_id, "status": status}
+
+
+def _item_upsert(conn: Connection, user: dict[str, Any], kot_id: int, item_id: int, status: str) -> None:
+    stamp = {"C": "StartedOn", "R": "ReadyOn", "S": "ServedOn"}.get(status)
+    cur = one(conn, "SELECT Status FROM PinKdsItem WITH (UPDLOCK) WHERE KOTID=:k AND ItemID=:i", k=kot_id, i=item_id)
+    if cur:
+        sql = "UPDATE PinKdsItem SET Status=:s, UpdatedBy=:u, UpdatedOn=GETDATE()"
+        if stamp:
+            sql += f", {stamp}=ISNULL({stamp}, GETDATE())"
+        execute(conn, sql + " WHERE KOTID=:k AND ItemID=:i", s=status, u=added_by(user), k=kot_id, i=item_id)
+    else:
+        cols = "KOTID, ItemID, Status, UpdatedBy" + (f", {stamp}" if stamp else "")
+        vals = ":k, :i, :s, :u" + (", GETDATE()" if stamp else "")
+        execute(conn, f"INSERT INTO PinKdsItem ({cols}) VALUES ({vals})", k=kot_id, i=item_id, s=status, u=added_by(user))
+
+
+def kds_set(conn: Connection, user: dict[str, Any], kot_id: int, kcat_id: int, status: str) -> dict[str, Any]:
+    """Bulk/whole-ticket move (Start cooking, Move back, legacy call sites). Cascades to every item
+    it covers so per-item views (TableOrder) never go stale after a bulk action: items behind the new
+    status are advanced to it; a backward move (undo) forces every item back, since it is an explicit
+    override of the whole ticket."""
+    if status not in ("N", "C", "R", "S"):
+        raise HTTPException(400, "Status must be N, C, R or S")
+    before = one(conn, "SELECT Status FROM PinKdsTicket WHERE KOTID=:k AND KCatID=:c", k=kot_id, c=kcat_id)
+    cur_rank = KDS_RANK.get(before["Status"] if before else "N", 0)
+    target_rank = KDS_RANK[status]
+    r = _set_ticket_status(conn, user, kot_id, kcat_id, status)
+
+    item_rows = rows(conn, """SELECT d.ItemID FROM TrnDtlKOT d JOIN MstItem i ON i.ItemID=d.ItemID
+                              WHERE d.KOTID=:k AND ISNULL(i.KCatID,0)=:c AND d.KotQty>0""", k=kot_id, c=kcat_id)
+    item_pins = kds_item_status_map(conn, [kot_id])
+    fallback = before["Status"] if before else "N"
+    for row in item_rows:
+        eff = item_kds_status(item_pins.get((kot_id, row["ItemID"])), fallback)
+        if target_rank >= cur_rank:
+            if KDS_RANK[eff] < target_rank:   # advance laggards only — never regress an item already ahead
+                _item_upsert(conn, user, kot_id, row["ItemID"], status)
+        else:
+            _item_upsert(conn, user, kot_id, row["ItemID"], status)   # explicit rollback: force all back
+    return r
+
+
+def kds_item_set(conn: Connection, user: dict[str, Any], kot_id: int, kcat_id: int, item_id: int, status: str) -> dict[str, Any]:
+    """Mark ONE item within a ticket, then resync the ticket's own (derived) status from all its items."""
+    if status not in ("N", "C", "R", "S"):
+        raise HTTPException(400, "Status must be N, C, R or S")
+    d = one(conn, """SELECT d.ItemID FROM TrnDtlKOT d JOIN MstItem i ON i.ItemID=d.ItemID
+                     WHERE d.KOTID=:k AND d.ItemID=:it AND ISNULL(i.KCatID,0)=:c AND d.KotQty>0""",
+            k=kot_id, it=item_id, c=kcat_id)
+    if not d:
+        raise HTTPException(404, "Item not on this ticket")
+    _item_upsert(conn, user, kot_id, item_id, status)
+
+    item_rows = rows(conn, """SELECT d.ItemID FROM TrnDtlKOT d JOIN MstItem i ON i.ItemID=d.ItemID
+                              WHERE d.KOTID=:k AND ISNULL(i.KCatID,0)=:c AND d.KotQty>0""", k=kot_id, c=kcat_id)
+    item_pins = kds_item_status_map(conn, [kot_id])
+    ticket_pin = one(conn, "SELECT Status FROM PinKdsTicket WHERE KOTID=:k AND KCatID=:c", k=kot_id, c=kcat_id)
+    fallback = ticket_pin["Status"] if ticket_pin else "N"
+    statuses = [item_kds_status(item_pins.get((kot_id, row["ItemID"])), fallback) for row in item_rows]
+    aggregate = kds_aggregate(statuses)
+    _set_ticket_status(conn, user, kot_id, kcat_id, aggregate)
+    return {"kotId": kot_id, "kcatId": kcat_id, "itemId": item_id, "status": status, "ticketStatus": aggregate}
 
 
 def serve_table(conn: Connection, user: dict[str, Any], tbl_id: int) -> int:

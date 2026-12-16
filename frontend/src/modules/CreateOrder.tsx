@@ -1,20 +1,20 @@
-/** Create Order: dine-in (3D floor, 2D plan, table list or touch tiles) and takeaway, on one page. */
+/** Create Order: dine-in (3D floor, 2D plan or table list) and takeaway, on one page. */
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
-import { ArrowLeft, Receipt, Search } from 'lucide-react'
-import { money, STATE_LABEL } from '../api'
+import { Receipt, Search } from 'lucide-react'
+import { STATE_LABEL } from '../api'
 import { useLiveTables } from '../store/live'
 import { useSession } from '../store/session'
 import { isFloorView, useStage, type View } from '../store/stage'
 import { DirectBill } from '../ui/DirectBill'
-import { Legend, Segmented, StateBadge, StateDot } from '../ui/kit'
+import { Legend, Segmented, StateDot } from '../ui/kit'
 import { OrderPane } from '../ui/OrderPane'
 import { TablePanel } from '../ui/TablePanel'
-import { TableList, TablePicker } from '../ui/TablePicker'
+import { TableList } from '../ui/TablePicker'
 import Takeaway from '../ui/Takeaway'
 import { matchTables } from '../ui/search'
 
-const VIEWS: [View, string][] = [['3d', '3D floor'], ['2d', '2D plan'], ['list', 'Table list'], ['touch', 'Touch tiles']]
+const VIEWS: [View, string][] = [['3d', '3D floor'], ['2d', '2D plan'], ['list', 'Table list']]
 
 export default function CreateOrder() {
   const { floors, tables, loaded, error } = useLiveTables()
@@ -124,27 +124,12 @@ export default function CreateOrder() {
             <div className="glass ml-auto hidden rounded-2xl px-4 py-2.5 xl:block"><Legend /></div>
           </div>
         </div>
-      ) : view === 'list' ? (
+      ) : (
         <div className="flex min-h-0 flex-1 gap-3 p-3">
           <TableList tables={dineTables} value={selected} onPick={select} />
-          <div className="min-w-0 flex-1">
+          <div className="min-h-0 min-w-0 flex-1">
             {sel ? <OrderPane key={sel.id} t={sel} /> : <div className="pos-order grid h-full place-items-center rounded-2xl bg-ink text-sand">Choose a table to start an order.</div>}
           </div>
-        </div>
-      ) : sel ? (
-        <div className="flex min-h-0 flex-1 flex-col p-3">
-          <div className="mb-2 flex flex-wrap items-center gap-3">
-            <button className="btn-ghost !px-5 !py-3 text-base" onClick={() => select(null)}><ArrowLeft size={20} /> Tables</button>
-            <div className="font-display text-3xl text-cream">Table {sel.code}</div>
-            <StateBadge state={sel.state} />
-            {sel.state !== 'free' && <span className="num text-lg text-brass">{money(sel.amount, 0)}</span>}
-          </div>
-          <div className="min-h-0 flex-1"><OrderPane key={sel.id} t={sel} big onBilled={() => select(null)} /></div>
-        </div>
-      ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
-          <Legend />
-          <div className="panel min-h-0 flex-1 p-4"><TablePicker tables={dineTables} value={null} onPick={select} big /></div>
         </div>
       )}
 

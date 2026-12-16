@@ -13,8 +13,10 @@ from sqlalchemy.exc import DBAPIError
 
 from .config import get_settings
 from .db.engine import read, scalar
-from .modules import (auth, business_insights, kitchen_live, masters, quick_bill, smart_kot, smart_tables,
-                      stock_control, takeaway_express)
+from .modules import (auth, business_insights, expense, kitchen_live, masters, party_order, production_issue,
+                      purchase_bill, quick_bill, smart_kot, smart_tables, stock_control, takeaway_express,
+                      user_master)
+from .print import router as print_router
 from .realtime import hub
 from .security import decode
 
@@ -37,7 +39,9 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="PosInn API", version="1.0.0", lifespan=lifespan)
 
 for r in (auth.router, smart_tables.router, smart_kot.router, kitchen_live.router, quick_bill.router,
-          takeaway_express.router, stock_control.router, business_insights.router, masters.router):
+          takeaway_express.router, stock_control.router, business_insights.router, masters.router,
+          expense.router, party_order.router, production_issue.router, purchase_bill.router, print_router.router,
+          user_master.router):
     app.include_router(r)
 
 

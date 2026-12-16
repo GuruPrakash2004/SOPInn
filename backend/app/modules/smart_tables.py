@@ -41,9 +41,11 @@ def table_order(tbl_id: int, _: dict = Depends(FOH)) -> dict[str, Any]:
     with read() as c:
         kots = ops.open_kots(c, [tbl_id])
         kds = ops.kds_status_map(c, [k["KOTID"] for k in kots])
+        item_kds = ops.kds_item_status_map(c, [k["KOTID"] for k in kots])
     for k in kots:
         for l in k["lines"]:
-            l["kds"] = ops.kot_kds_status(kds.get((k["KOTID"], l["KCatID"] or 0)), k["AddedOn"])
+            group = ops.kot_kds_status(kds.get((k["KOTID"], l["KCatID"] or 0)), k["AddedOn"])
+            l["kds"] = ops.item_kds_status(item_kds.get((k["KOTID"], l["ItemID"])), group)
     return {"tableId": tbl_id, "kots": kots, "amount": sum(k["amount"] for k in kots)}
 
 

@@ -5,11 +5,11 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..db.engine import execute, now, one, read, rows, scalar, write
 from ..docdesigner.formula import compute
-from ..docdesigner.registry import combo_rows, get_doc, public_schema, table_columns
+from ..docdesigner.registry import combo_rows, get_doc, invalidate, public_schema, table_columns
 from ..realtime import hub
 from ..security import current_user, need_module
 from . import ops
@@ -18,9 +18,15 @@ from .layout_seed import sync_layout
 router = APIRouter(prefix="/api", tags=["Masters & Doc Designer"])
 MS = need_module("masters")
 
+
+def _admin(user: dict = Depends(current_user)) -> dict:
+    if not user["rights"]["admin"]:
+        raise HTTPException(403, "Admin only")
+    return user
+
 # doc id -> (table, id column, code column, extra columns shown and edited besides designer fields)
 SIMPLE: dict[int, tuple[str, str, str, list[str]]] = {
-    40: ("MstTbl", "TblID", "TblCode", ["QuickServiceTable"]),
+    40: ("MstTbl", "TblID", "TblCode", ["QuickServiceTable", "PRICECATID", "TBLGROUP"]),
     41: ("MstWtr", "WtrID", "WtrCode", []),
     43: ("MstKCat", "KCatID", "KCatCode", ["kcatname"]),
     39: ("MstBCat", "BCatID", "BCatCode", []),
@@ -29,6 +35,19 @@ SIMPLE: dict[int, tuple[str, str, str, list[str]]] = {
     1: ("MstItemGroup", "ItemGroupID", "ItemGroupCode", ["ItemGroupName", "ParentGroupID"]),
     42: ("MstItemMenuGroup", "ItemMenuGroupID", "ItemMenuGroupCode", ["MENUORDER"]),
     46: ("MstModGroup", "ModGroupID", "ModGroupCode", []),
+    # the rest of UtlTransactions' Master documents that fit the same (table, id, code) shape —
+    # a composite-key table like MstItemPriceList or MstOpBalance, or one with no table of its own
+    # like MstMenuGroupItems, doesn't fit here and stays read-only under "Other designer documents".
+    10: ("MstSupp", "SuppID", "SuppCode", ["SuppName"]),            # Supplier Master
+    9: ("MstSuppGroup", "SuppGroupID", "SuppGroupCode", []),        # Supplier Group Master
+    18: ("MstLed", "LedID", "LedCode", []),                        # Ledger Master
+    155: ("MstLedGroup", "LedGroupID", "LedGroupName", ["GroupClass"]),  # Ledger Group Master
+    7: ("MstCust", "CustID", "CustCode", ["CustName"]),             # Customer Master
+    6: ("MstCustGroup", "CustGroupID", "CustGroupCode", []),        # Customer Group Master
+    13: ("MstLocation", "LocID", "LocName", []),                    # Location Master
+    25: ("MstSalesCounter", "SalesCounterID", "SalesCounterCode", ["SalesCounterPfx"]),  # Sales Counter Master
+    17: ("MstComp", "CompNo", "CompName", ["ShortName", "Address1", "Address2", "PhNo", "MobileNo"]),  # Company Master
+    197: ("MstCurrency", "CurID", "CurCode", ["Curname", "CurDecimal", "ExgRate"]),  # Currency Master
 }
 
 
@@ -70,6 +89,107 @@ def compute_doc(doc_id: int, body: ComputeIn, _: dict = Depends(current_user)) -
         doc = get_doc(c, doc_id)
     detail = [dict(r) for r in body.detail]
     return {"header": compute(doc["fields"], dict(body.header), detail), "detail": detail}
+
+
+# ---------------------------------------------------------------- doc designer (admin): edit UtlDocDsgrFlds
+# This is PosInn's equivalent of the legacy DNDocDsgr.exe tool: both edit the same
+# UtlTransactions / UtlDocDsgrFlds rows, so a change made in either place shows up in the other
+# (after a cache refresh — see `/docs/refresh` and the designer.changed event below).
+@router.post("/docs/refresh")
+def refresh_designer(_: dict = Depends(current_user)) -> dict[str, Any]:
+    """Drops PosInn's doc-designer cache so the next read picks up edits made here or in
+    DNDocDsgr.exe directly against the database. Bound to the refresh icon in the top bar."""
+    invalidate()
+    hub.publish("designer.changed")
+    return {"ok": True}
+
+
+@router.get("/docs/{doc_id}/designer")
+def designer_fields(doc_id: int, _: dict = Depends(_admin)) -> dict[str, Any]:
+    with read() as c:
+        return get_doc(c, doc_id)  # unfiltered: the designer itself needs to see sensitive fields to manage them
+
+
+class DesignerFieldIn(BaseModel):
+    model_config = {"populate_by_name": True}
+
+    code: str
+    caption: str = ""
+    section: str = "Header"
+    dataType: str = "Text"
+    width: int | None = None
+    decimals: int = 0
+    mandatory: bool = False
+    hidden: bool = False
+    readOnly: bool = False
+    formula: str | None = None
+    options: list[str] | None = Field(default=None, alias="list")
+    combo: dict[str, Any] | None = None
+    default: str | None = None
+    tooltip: str | None = None
+    order: int = 0
+
+
+def _designer_values(body: DesignerFieldIn) -> dict[str, Any]:
+    combo = body.combo or {}
+    return {
+        "code": body.code.strip().upper(), "caption": body.caption.strip() or body.code.strip().upper(),
+        "section": body.section, "dtype": body.dataType, "width": body.width, "dec": body.decimals,
+        "mand": "Y" if body.mandatory else "N", "hide": "Y" if body.hidden else "N",
+        "ro": "Y" if body.readOnly else "N", "formula": (body.formula or "").strip() or None,
+        "list": "|".join(body.options) if body.options else None,
+        "isCombo": "Y" if combo.get("table") else "N", "cmbTbl": (combo.get("table") or "").strip() or None,
+        "cmbVal": (combo.get("valueField") or "").strip() or None,
+        "cmbDisp": ",".join(combo.get("displayCols") or []) or None,
+        "default": (body.default or "").strip() or None, "tooltip": (body.tooltip or "").strip() or None,
+        "order": body.order,
+    }
+
+
+@router.post("/docs/{doc_id}/designer/fields")
+def designer_field_create(doc_id: int, body: DesignerFieldIn, user: dict = Depends(_admin)) -> dict[str, Any]:
+    v = _designer_values(body)
+    with write() as c:
+        fld_id = scalar(c, """INSERT INTO UtlDocDsgrFlds
+                (DocID, FldCode, FldCaption, FldSection, FldDataType, FldDataWidth, FldNumDecimals,
+                 FldBlnMandatory, FLdBlnHide, FldBlnReadOnly, FldFormula, FldNumStringListContent,
+                 FldBlnComboData, FldCmbTblName, FldCmbStorageFldName, FldCmbDisplayCols,
+                 FldDefStdDefault, FldToolTip, FldOrderBy)
+                OUTPUT INSERTED.FldID
+                VALUES (:d,:code,:caption,:section,:dtype,:width,:dec,:mand,:hide,:ro,:formula,:list,
+                        :isCombo,:cmbTbl,:cmbVal,:cmbDisp,:default,:tooltip,:order)""", d=doc_id, **v)
+        ops.audit(c, user, "designer.field.create", "UtlDocDsgrFlds", fld_id, f"{doc_id}:{body.code}")
+    invalidate(doc_id)
+    hub.publish("designer.changed")
+    return {"fldId": fld_id}
+
+
+@router.put("/docs/{doc_id}/designer/fields/{fld_id}")
+def designer_field_update(doc_id: int, fld_id: int, body: DesignerFieldIn, user: dict = Depends(_admin)) -> dict[str, Any]:
+    v = _designer_values(body)
+    with write() as c:
+        n = execute(c, """UPDATE UtlDocDsgrFlds SET FldCode=:code, FldCaption=:caption, FldSection=:section,
+                FldDataType=:dtype, FldDataWidth=:width, FldNumDecimals=:dec, FldBlnMandatory=:mand,
+                FLdBlnHide=:hide, FldBlnReadOnly=:ro, FldFormula=:formula, FldNumStringListContent=:list,
+                FldBlnComboData=:isCombo, FldCmbTblName=:cmbTbl, FldCmbStorageFldName=:cmbVal,
+                FldCmbDisplayCols=:cmbDisp, FldDefStdDefault=:default, FldToolTip=:tooltip, FldOrderBy=:order
+                WHERE FldID=:f AND DocID=:d""", d=doc_id, f=fld_id, **v)
+        if not n:
+            raise HTTPException(404, "Field not found")
+        ops.audit(c, user, "designer.field.update", "UtlDocDsgrFlds", fld_id, f"{doc_id}:{body.code}")
+    invalidate(doc_id)
+    hub.publish("designer.changed")
+    return {"updated": n}
+
+
+@router.delete("/docs/{doc_id}/designer/fields/{fld_id}")
+def designer_field_delete(doc_id: int, fld_id: int, user: dict = Depends(_admin)) -> dict[str, Any]:
+    with write() as c:
+        n = execute(c, "DELETE FROM UtlDocDsgrFlds WHERE FldID=:f AND DocID=:d", f=fld_id, d=doc_id)
+        ops.audit(c, user, "designer.field.delete", "UtlDocDsgrFlds", fld_id, str(doc_id))
+    invalidate(doc_id)
+    hub.publish("designer.changed")
+    return {"deleted": n}
 
 
 # ---------------------------------------------------------------- simple masters
@@ -255,12 +375,6 @@ def patch_item(item_id: int, body: ItemPatch, user: dict = Depends(MS)) -> dict[
 
 
 # ---------------------------------------------------------------- tagged sample data (admin)
-def _admin(user: dict = Depends(current_user)) -> dict:
-    if not user["rights"]["admin"]:
-        raise HTTPException(403, "Admin only")
-    return user
-
-
 @router.get("/demo")
 def demo_status(_: dict = Depends(_admin)) -> dict[str, Any]:
     from ..db import demo

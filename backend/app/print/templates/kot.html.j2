@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  @page { size: 80mm 1000mm; margin: 0; }
+  body { margin: 0; padding: 10px 12px; font-family: "Consolas", monospace; font-size: 13px; color: #000; }
+  .center { text-align: center; }
+  h1 { font-size: 15px; margin: 0 0 4px; }
+  .meta { font-size: 11px; margin-bottom: 6px; }
+  hr { border: none; border-top: 1px dashed #000; margin: 6px 0; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 2px 0; vertical-align: top; }
+  .qty { width: 28px; }
+  .note { font-size: 11px; font-style: italic; padding-left: 28px; }
+</style>
+</head>
+<body>
+  <div class="center">
+    <h1>{{ kcat_name or "KITCHEN" }}</h1>
+    <div class="meta">Table {{ table_code }} &middot; KOT {{ kot_no }} &middot; {{ added_on }}</div>
+    {% if waiter %}<div class="meta">Waiter: {{ waiter }}</div>{% endif %}
+  </div>
+  <hr>
+  <table>
+    {% for l in lines %}
+    <tr>
+      <td class="qty">{{ l.qty }}</td>
+      <td>{{ l.name }}</td>
+    </tr>
+    {% if l.note %}<tr><td></td><td class="note">{{ l.note }}</td></tr>{% endif %}
+    {% endfor %}
+  </table>
+  <hr>
+</body>
+</html>

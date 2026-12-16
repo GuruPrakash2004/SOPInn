@@ -17,6 +17,12 @@ const Cashier = lazy(() => import('./modules/Cashier'))
 const StockControl = lazy(() => import('./modules/StockControl'))
 const BusinessInsights = lazy(() => import('./modules/BusinessInsights'))
 const Masters = lazy(() => import('./modules/Masters'))
+const ExpenseEntry = lazy(() => import('./modules/ExpenseEntry'))
+const PartyOrder = lazy(() => import('./modules/PartyOrder'))
+const ProductionIssue = lazy(() => import('./modules/ProductionIssue'))
+const PurchaseBill = lazy(() => import('./modules/PurchaseBill'))
+const FoodWastage = lazy(() => import('./modules/FoodWastage'))
+const UserMaster = lazy(() => import('./modules/UserMaster'))
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const token = useSession((s) => s.token)
@@ -102,8 +108,14 @@ export default function App() {
             {['tables', 'kot', 'touch', 'tab', 'takeaway'].map((p) => <Route key={p} path={p} element={<Navigate to="../order" replace />} />)}
             <Route path="bill" element={<Navigate to="../cashier" replace />} />
             <Route path="stock" element={<StockControl />} />
+            <Route path="wastage" element={<FoodWastage />} />
+            <Route path="expense" element={<ExpenseEntry />} />
+            <Route path="party-order" element={<PartyOrder />} />
+            <Route path="production-issue" element={<ProductionIssue />} />
+            <Route path="purchase" element={<PurchaseBill />} />
             <Route path="insights" element={<BusinessInsights />} />
             <Route path="masters" element={<Masters />} />
+            <Route path="users" element={<UserMaster />} />
           </Route>
           <Route path="*" element={<Navigate to={token ? '/welcome' : '/login'} replace />} />
         </Routes>

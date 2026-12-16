@@ -34,6 +34,7 @@ def _field(r: dict[str, Any]) -> dict[str, Any]:
     dtype = (r.get("FldDataType") or "Text").strip()
     default = (r.get("FldDefStdDefault") or "").strip()
     return {
+        "fldId": r["FldID"],
         "code": r["FldCode"].strip().upper(),
         "caption": (r.get("FldCaption") or r["FldCode"]).strip(),
         "section": (r.get("FldSection") or "Header").strip(),
@@ -73,6 +74,15 @@ def get_doc(conn: Connection, doc_id: int) -> dict[str, Any]:
     }
     _cache[doc_id] = (time.monotonic(), doc)
     return doc
+
+
+def invalidate(doc_id: int | None = None) -> None:
+    """Drops the cached metadata so the next `get_doc` re-reads UtlTransactions/UtlDocDsgrFlds —
+    picks up edits made either through PosInn's own doc designer or the legacy DNDocDsgr.exe."""
+    if doc_id is None:
+        _cache.clear()
+    else:
+        _cache.pop(doc_id, None)
 
 
 def public_schema(doc: dict[str, Any]) -> dict[str, Any]:

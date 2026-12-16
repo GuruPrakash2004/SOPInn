@@ -66,6 +66,16 @@ def next_invoice(conn: Connection, counter_id: int, on: dt.date | None = None) -
     return {"finYear": fy, "invCNo": no, "invNo": invno, "counterCode": (ctr or {}).get("SalesCounterCode") or ""}
 
 
+def next_simple_no(conn: Connection, table: str, no_col: str) -> int:
+    """Daily/running counter stored as a numeric varchar, same convention as TrnHdrWSTG.WSTGNO."""
+    v = scalar(
+        conn,
+        f"SELECT ISNULL(MAX(CAST({no_col} AS INT)),0) FROM {table} WITH (UPDLOCK, HOLDLOCK) "
+        f"WHERE ISNUMERIC({no_col})=1 AND {no_col} NOT LIKE '%[^0-9]%'",
+    )
+    return int(v or 0) + 1
+
+
 def next_cancel_kot_no(conn: Connection, kot_date: dt.datetime) -> str:
     """Legacy rows use a daily counter in TrnHdrKotCancel.KOTNo (varchar)."""
     last = scalar(

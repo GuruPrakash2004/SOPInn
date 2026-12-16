@@ -81,7 +81,7 @@ export default function WelcomePage() {
         <div className="glass flex flex-wrap gap-1.5 rounded-3xl p-2">
           <span className="label px-2 py-2">Go straight to</span>
           {MODULES.filter((m) => m.key !== 'smart-tables' && can(m.key)).map((m) => (
-            <Link key={m.key} to={`/app/${m.path}`} className="chip !py-2"><m.icon size={14} />{m.name}</Link>
+            <Link key={m.path} to={`/app/${m.path}`} className="chip !py-2"><m.icon size={14} />{m.name}</Link>
           ))}
         </div>
       </motion.div>

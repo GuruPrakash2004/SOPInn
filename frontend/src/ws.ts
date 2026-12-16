@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSession } from './store/session'
 
-export type LiveEvent = 'tables.changed' | 'kot.new' | 'kot.changed' | 'kds.changed' | 'bill.changed' | 'token.changed'
+export type LiveEvent = 'tables.changed' | 'kot.new' | 'kot.changed' | 'kds.changed' | 'bill.changed' | 'token.changed' | 'designer.changed'
 type Listener = (event: LiveEvent, data: any) => void
 
 const listeners = new Set<Listener>()

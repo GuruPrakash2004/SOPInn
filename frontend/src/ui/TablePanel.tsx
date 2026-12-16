@@ -12,6 +12,17 @@ import { OrderPane } from './OrderPane'
 import { TableOrderView } from './TableOrder'
 import { TableStatus } from './TableStatus'
 
+/** A free table has nothing to show yet, so skip the side panel and go straight to the order screen. */
+function FreeTableOrder({ t, onClose }: { t: TableLive; onClose: () => void }) {
+  return (
+    <Modal open onClose={onClose} full title={<span>Order · Table {t.code}</span>}>
+      <div className="h-full p-3">
+        <OrderPane t={t} onSent={onClose} onBilled={onClose} />
+      </div>
+    </Modal>
+  )
+}
+
 export function TablePanel({ t, onClose }: { t: TableLive; onClose: () => void }) {
   const tables = useLiveStore((s) => s.tables)
   const canShift = useSession((s) => s.allowed('shiftTable'))
@@ -21,6 +32,8 @@ export function TablePanel({ t, onClose }: { t: TableLive; onClose: () => void }
   const [bill, setBill] = useState(false)
   const [shift, setShift] = useState(false)
   const [to, setTo] = useState<number | ''>('')
+
+  if (t.state === 'free' && canOrder) return <FreeTableOrder t={t} onClose={onClose} />
 
   async function doShift() {
     if (to === '') return

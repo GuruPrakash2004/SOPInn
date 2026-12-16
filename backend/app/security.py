@@ -20,6 +20,10 @@ MODULE_MENU = {
     "stock-control": 155,       # Food Wastage
     "business-insights": 200,   # Customised Reports
     "masters": 101,             # Item Master
+    "expense-entry": 156,       # mnuTrnExp
+    "party-order": 157,         # mnuTrnParty
+    "production-issue": 158,    # mnuTrnPrndIss
+    "purchase-bill": 551,       # mnuTrnPB
 }
 # KOT action -> MstMenuKOT ids (normal screen, touch screen)
 KOT_ACTIONS = {
@@ -97,8 +101,15 @@ def current_user(request: Request) -> dict[str, Any]:
     return decode(auth[7:])
 
 
+# Cashier/billing is admin-only, independent of whatever MstUserRights says — set by explicit
+# request, not derived from the legacy rights tables.
+ADMIN_ONLY_MODULES = {"quick-bill"}
+
+
 def need_module(module: str):
     def dep(user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
+        if module in ADMIN_ONLY_MODULES and not user["rights"]["admin"]:
+            raise HTTPException(403, f"No access to {module}")
         if module not in user["rights"]["modules"]:
             raise HTTPException(403, f"No access to {module}")
         return user

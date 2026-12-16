@@ -1,18 +1,18 @@
-import { useEffect, type ReactNode } from 'react'
+import { useMemo, useRef, useState, useEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { create } from 'zustand'
-import { X } from 'lucide-react'
+import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, Download, Info, Search, X } from 'lucide-react'
 import { STATE_COLOR, STATE_LABEL, type TableState } from '../api'
 
 // ---------------------------------------------------------------- toasts
-interface Toast { id: number; kind: 'ok' | 'err' | 'info'; text: string }
+interface Toast { id: number; kind: 'ok' | 'err' | 'info'; text: string; duration: number }
+const TOAST_DURATION: Record<Toast['kind'], number> = { err: 1800, ok: 3200, info: 3200 }
 const useToasts = create<{ list: Toast[]; push: (k: Toast['kind'], t: string) => void; drop: (id: number) => void }>((set) => ({
   list: [],
   push: (kind, text) => {
     const id = Date.now() + Math.random()
-    set((s) => ({ list: [...s.list.slice(-3), { id, kind, text }] }))
-    setTimeout(() => set((s) => ({ list: s.list.filter((t) => t.id !== id) })), kind === 'err' ? 6000 : 3200)
+    set((s) => ({ list: [...s.list.slice(-3), { id, kind, text, duration: TOAST_DURATION[kind] }] }))
   },
   drop: (id) => set((s) => ({ list: s.list.filter((t) => t.id !== id) })),
 }))
@@ -22,21 +22,37 @@ export const toast = {
   info: (t: string) => useToasts.getState().push('info', t),
 }
 
+const TOAST_ICON = { err: AlertTriangle, ok: CheckCircle2, info: Info }
+
+/** A single toast: auto-dismisses after its duration, pausing the countdown while the pointer
+ * hovers it, and always offers an explicit close button (not just "click anywhere"). */
+function ToastItem({ t, drop }: { t: Toast; drop: (id: number) => void }) {
+  const handle = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const schedule = () => { handle.current = setTimeout(() => drop(t.id), t.duration) }
+  useEffect(() => { schedule(); return () => clearTimeout(handle.current) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const Icon = TOAST_ICON[t.kind]
+  return (
+    <motion.div
+      layout initial={{ opacity: 0, y: -16, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -8, scale: 0.98 }}
+      onMouseEnter={() => clearTimeout(handle.current)} onMouseLeave={schedule}
+      className={`pointer-events-auto flex max-w-[90vw] items-start gap-2.5 rounded-xl border px-4 py-3 text-sm font-semibold shadow-xl ${
+        t.kind === 'err' ? 'border-bill bg-bill text-white' : t.kind === 'ok' ? 'border-free bg-free text-onaccent' : 'border-brass bg-brass text-onaccent'}`}
+    >
+      <Icon size={17} className="mt-0.5 shrink-0" />
+      <span className="min-w-0 flex-1">{t.text}</span>
+      <button onClick={() => drop(t.id)} aria-label="Dismiss" className="-m-1 shrink-0 rounded-lg p-1 opacity-80 hover:bg-black/10 hover:opacity-100">
+        <X size={15} />
+      </button>
+    </motion.div>
+  )
+}
+
 export function Toaster() {
   const { list, drop } = useToasts()
   return (
-    <div className="pointer-events-none fixed bottom-5 left-1/2 z-[80] flex -translate-x-1/2 flex-col items-center gap-2" role="status" aria-live="polite">
+    <div className="pointer-events-none fixed left-1/2 top-5 z-[80] flex w-full max-w-md -translate-x-1/2 flex-col items-stretch gap-2 px-4" role="status" aria-live="polite">
       <AnimatePresence>
-        {list.map((t) => (
-          <motion.button
-            key={t.id} onClick={() => drop(t.id)}
-            initial={{ opacity: 0, y: 16, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.98 }}
-            className={`pointer-events-auto glass max-w-[90vw] rounded-xl px-4 py-2.5 text-sm font-medium ${t.kind === 'err' ? '!border-bill/60 text-[#ffc2bb]' : t.kind === 'ok' ? '!border-free/50 text-cream' : 'text-cream'}`}
-          >
-            <span className={`mr-2 inline-block h-2 w-2 rounded-full ${t.kind === 'err' ? 'bg-bill' : t.kind === 'ok' ? 'bg-free' : 'bg-brass'}`} />
-            {t.text}
-          </motion.button>
-        ))}
+        {list.map((t) => <ToastItem key={t.id} t={t} drop={drop} />)}
       </AnimatePresence>
     </div>
   )
@@ -153,6 +169,64 @@ export function PageHeader({ title, sub, children }: { title: string; sub?: Reac
         {sub && <div className="mt-0.5 text-sm text-sand">{sub}</div>}
       </div>
       <div className="flex flex-wrap items-center gap-2">{children}</div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- data table
+export function exportCsv(filename: string, columns: { key: string; label: string }[], rows: Record<string, any>[]) {
+  const esc = (v: unknown) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
+  const csv = [columns.map((c) => esc(c.label)).join(','), ...rows.map((r) => columns.map((c) => esc(r[c.key])).join(','))].join('\r\n')
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
+  const a = document.createElement('a')
+  a.href = url; a.download = filename.endsWith('.csv') ? filename : `${filename}.csv`
+  document.body.appendChild(a); a.click(); a.remove()
+  URL.revokeObjectURL(url)
+}
+
+export interface TableColumn<T> { key: string; label: string; render?: (row: T) => ReactNode; align?: 'left' | 'right'; sortable?: boolean }
+
+/** Searchable, sortable, exportable list — the shared history table for transaction pages. */
+export function SortableTable<T extends Record<string, any>>({ columns, rows, onRowClick, exportName, searchPlaceholder = 'Search', empty = 'Nothing here yet' }: {
+  columns: TableColumn<T>[]; rows: T[]; onRowClick?: (row: T) => void; exportName?: string; searchPlaceholder?: string; empty?: string
+}) {
+  const [q, setQ] = useState('')
+  const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null)
+  const filtered = useMemo(() => {
+    const needle = q.trim().toLowerCase()
+    let out = !needle ? rows : rows.filter((r) => columns.some((c) => String(r[c.key] ?? '').toLowerCase().includes(needle)))
+    if (sort) out = [...out].sort((a, b) => { const av = a[sort.key], bv = b[sort.key]; const n = (Number(av) - Number(bv)) || 0; const cmp = !isNaN(n) && n !== 0 ? n : String(av ?? '').localeCompare(String(bv ?? '')); return cmp * sort.dir })
+    return out
+  }, [rows, q, sort]) // eslint-disable-line react-hooks/exhaustive-deps
+  const toggleSort = (key: string) => setSort((s) => (s?.key === key ? (s.dir === 1 ? { key, dir: -1 } : null) : { key, dir: 1 }))
+  return (
+    <div>
+      <div className="mb-3 flex items-center gap-2">
+        <div className="relative flex-1"><Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-mute" /><input className="field !w-full !py-2 !pl-8" placeholder={searchPlaceholder} value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        {exportName && <button className="chip" onClick={() => exportCsv(exportName, columns, filtered)}><Download size={13} /> Export CSV</button>}
+      </div>
+      <div className="max-h-[48vh] overflow-auto">
+        <table className="w-full text-sm">
+          <thead className="sticky top-0 bg-bark text-left text-xs text-mute">
+            <tr>{columns.map((c) => (
+              <th key={c.key} className={`px-2 py-2 font-medium ${c.align === 'right' ? 'text-right' : ''}`}>
+                <button className="inline-flex items-center gap-1 hover:text-cream" onClick={() => toggleSort(c.key)}>
+                  {c.label}
+                  {sort?.key === c.key ? (sort.dir === 1 ? <ArrowUp size={12} /> : <ArrowDown size={12} />) : <ArrowUpDown size={11} className="opacity-40" />}
+                </button>
+              </th>
+            ))}</tr>
+          </thead>
+          <tbody className="divide-y divide-line-soft">
+            {filtered.map((r, i) => (
+              <tr key={i} className={onRowClick ? 'cursor-pointer hover:bg-walnut/40' : ''} onClick={() => onRowClick?.(r)}>
+                {columns.map((c) => <td key={c.key} className={`px-2 py-1.5 text-cream ${c.align === 'right' ? 'num text-right' : ''}`}>{c.render ? c.render(r) : String(r[c.key] ?? '')}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!filtered.length && <Empty title={empty} />}
+      </div>
     </div>
   )
 }

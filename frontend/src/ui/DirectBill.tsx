@@ -38,6 +38,10 @@ function DirectBillBody({ onClose }: { onClose: () => void }) {
 
   async function pay() {
     if (!draft) return
+    if (type === 'dine' && table && table.state !== 'free') {
+      toast.err(`Table ${table.code} now has an open order — bill it from Cashier instead of here.`)
+      return
+    }
     setBusy(true)
     try {
       const r = await api.directBill({
@@ -75,8 +79,8 @@ function DirectBillBody({ onClose }: { onClose: () => void }) {
         <Segmented value={type} onChange={setType} options={[{ value: 'dine', label: 'Dine-in' }, { value: 'away', label: 'Takeaway' }]} />
         {type === 'dine' ? (
           <select className="field !w-56 !py-2" value={tableId ?? ''} aria-label="Table" onChange={(e) => setTableId(e.target.value ? Number(e.target.value) : null)}>
-            <option value="">Choose a table…</option>
-            {tables.filter((t) => !t.isParcel).map((t) => <option key={t.id} value={t.id}>Table {t.code}{t.state !== 'free' ? ' (open order)' : ''}</option>)}
+            <option value="">Choose a free table…</option>
+            {tables.filter((t) => !t.isParcel && t.state === 'free').map((t) => <option key={t.id} value={t.id}>Table {t.code}</option>)}
           </select>
         ) : (
           <>

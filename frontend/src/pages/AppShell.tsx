@@ -1,15 +1,35 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'motion/react'
-import { Building, Gauge, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Sun } from 'lucide-react'
+import { Building, Gauge, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Printer, RefreshCw, Settings, Sun } from 'lucide-react'
+import { api } from '../api'
 import { useSession } from '../store/session'
 import { isFloorView, useStage, type Quality } from '../store/stage'
 import { useLiveTables } from '../store/live'
 import { MODULES } from '../modules/registry'
+import { clearMenuCache } from '../ui/OrderComposer'
 import { Logo } from '../ui/Logo'
 import { SoftventCard } from '../ui/SoftventCard'
+import { toast } from '../ui/kit'
 import { useOnline } from '../ws'
 import { disconnectLive } from '../ws'
+
+function RefreshDesigner() {
+  const [busy, setBusy] = useState(false)
+  async function run() {
+    setBusy(true)
+    try {
+      await api.refreshDesigner()
+      clearMenuCache()
+      toast.ok('Refreshed from the doc designer')
+    } catch (e) { toast.err(e) } finally { setBusy(false) }
+  }
+  return (
+    <button className="chip !py-1.5" onClick={run} disabled={busy} title="Pull in doc designer changes (fields, masters) without reloading the page" aria-label="Refresh from doc designer">
+      <RefreshCw size={14} className={busy ? 'animate-spin' : ''} />
+    </button>
+  )
+}
 
 export function QualityPicker() {
   const quality = useStage((s) => s.quality)
@@ -34,6 +54,54 @@ export function ThemeToggle() {
     <button className="chip !py-1.5" onClick={() => setTheme(light ? 'dark' : 'light')} title={light ? 'Switch to dark mode' : 'Switch to light mode'} aria-label="Toggle light or dark mode">
       {light ? <Moon size={14} /> : <Sun size={14} />}{light ? 'Dark' : 'Light'}
     </button>
+  )
+}
+
+async function downloadPrintAgent() {
+  const token = useSession.getState().token
+  const res = await fetch(api.printAgentUrl(window.location.origin), { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+  if (!res.ok) return
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'PosInn-Print-Agent-Setup.cmd'
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+function SettingsMenu() {
+  const [open, setOpen] = useState(false)
+  const spanEnabled = useStage((s) => s.panelSpanEnabled)
+  const setSpanEnabled = useStage((s) => s.setPanelSpanEnabled)
+  return (
+    <div className="relative">
+      <button className="chip !py-1.5" onClick={() => setOpen((v) => !v)} title="Settings" aria-label="Settings">
+        <Settings size={14} />
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40 bg-coal/40 backdrop-blur-[1px]" onClick={() => setOpen(false)} />
+          <div className="panel absolute right-0 top-full z-50 mt-2 w-64 !bg-bark p-3 shadow-2xl ring-1 ring-black/20">
+            <div className="label mb-2">Settings</div>
+            <label className="flex items-start gap-2.5">
+              <input type="checkbox" className="mt-0.5" checked={spanEnabled} onChange={(e) => setSpanEnabled(e.target.checked)} />
+              <span className="text-sm text-cream">
+                Collapsible table-list panels
+                <span className="mt-0.5 block text-xs text-mute">Adds a span toggle to the Tables and order panels in Table list view, to free up room for the menu grid.</span>
+              </span>
+            </label>
+            <button
+              className="chip mt-3 w-full justify-center !py-1.5"
+              onClick={() => { setOpen(false); void downloadPrintAgent() }}
+            >
+              <Printer size={14} /> Download print agent for this PC
+            </button>
+            <div className="mt-1 text-xs text-mute">Lets bills print silently on this counter's own printer. Run the downloaded file once per PC.</div>
+          </div>
+        </>
+      )}
+    </div>
   )
 }
 
@@ -86,14 +154,17 @@ export default function AppShell() {
               <div key={g} className="mt-3">
                 {open && <div className="label px-3 pb-1.5 !text-[10px]">{g}</div>}
                 {items.map((m) => (
-                  <NavLink key={m.key} to={`/app/${m.path}`} title={`${m.name} (${m.was})`}
+                  <NavLink key={m.path} to={`/app/${m.path}`} title={`${m.name} (${m.was})`}
                     className={({ isActive }) => `group relative mb-0.5 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${isActive ? 'bg-brass/15 text-cream' : 'text-sand hover:bg-walnut hover:text-cream'}`}>
                     {({ isActive }) => (
                       <>
                         {isActive && <motion.span layoutId="nav-active" className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-brass" />}
-                        <m.icon size={18} className={isActive ? 'text-brass' : ''} />
+                        <span className="relative shrink-0">
+                          <m.icon size={18} className={isActive ? 'text-brass' : ''} />
+                          {!open && m.path === 'cashier' && toBill > 0 && <span className="absolute -right-1.5 -top-1.5 h-2.5 w-2.5 rounded-full bg-bill" />}
+                        </span>
                         {open && <span className="truncate">{m.name}</span>}
-                        {m.path === 'cashier' && toBill > 0 && <span className="num ml-auto rounded-full bg-bill px-1.5 text-[11px] font-bold text-white">{toBill}</span>}
+                        {open && m.path === 'cashier' && toBill > 0 && <span className="num ml-auto shrink-0 rounded-full bg-bill px-1.5 text-[11px] font-bold text-white">{toBill}</span>}
                       </>
                     )}
                   </NavLink>
@@ -123,9 +194,11 @@ export default function AppShell() {
           <span className={`chip !py-1 ${online ? '!text-free' : '!text-bill'}`} title={online ? 'Live updates connected' : 'Reconnecting…'}>
             <span className={`h-2 w-2 rounded-full ${online ? 'bg-free animate-pulse' : 'bg-bill'}`} />{online ? 'Live' : 'Offline'}
           </span>
+          <RefreshDesigner />
           <Clock />
           <ThemeToggle />
           <QualityPicker />
+          <SettingsMenu />
           <div className="flex items-center gap-2 rounded-full border border-line bg-walnut/70 py-1 pl-1 pr-3">
             <span className="grid h-7 w-7 place-items-center rounded-full bg-gradient-to-br from-brass to-ember text-xs font-bold text-onaccent">{(user?.name ?? '?').slice(0, 2).toUpperCase()}</span>
             <span className="hidden text-sm text-cream sm:block">{user?.name}</span>

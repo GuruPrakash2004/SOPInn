@@ -214,6 +214,73 @@ def test_direct_bill_keeps_printed_bill_due_rolled_back():
             tx.rollback()
 
 
+def test_kds_item_level_rolled_back():
+    eng = get_engine()
+    with eng.connect() as c:
+        tx = c.begin()
+        try:
+            tbl = _vacant(c)
+            kcat = one(c, """SELECT TOP 1 i.KCatID, COUNT(*) n FROM MstItem i JOIN MstItemPriceList p
+                             ON p.ItemID=i.ItemID AND p.PriceCatID=1
+                             WHERE i.InActive='N' AND p.ITEMRATE>0 AND i.KCatID IS NOT NULL
+                             GROUP BY i.KCatID HAVING COUNT(*)>=3 ORDER BY COUNT(*) DESC""")
+            items = rows(c, """SELECT TOP 3 i.ItemID FROM MstItem i JOIN MstItemPriceList p
+                               ON p.ItemID=i.ItemID AND p.PriceCatID=1
+                               WHERE i.InActive='N' AND p.ITEMRATE>0 AND i.KCatID=:kc""", kc=kcat["KCatID"])
+            a, b, d = (r["ItemID"] for r in items)
+            k = ops.create_kot(c, USER, tbl, 1, 2, [{"itemId": a, "qty": 1}, {"itemId": b, "qty": 1}, {"itemId": d, "qty": 1}])["kotId"]
+            ticket = next(t for t in ops.kds_tickets(c) if t["kotId"] == k)
+            kcat_id = ticket["kcatId"]
+            assert ticket["status"] == "N" and {i["status"] for i in ticket["items"]} == {"N"}
+
+            # bulk start cooking: every item advances together
+            ops.kds_set(c, USER, k, kcat_id, "C")
+            ticket = next(t for t in ops.kds_tickets(c) if t["kotId"] == k)
+            assert ticket["status"] == "C" and {i["status"] for i in ticket["items"]} == {"C"}
+
+            # mark ONE item ready: the ticket itself stays in Cooking (weakest link) while that item shows Ready
+            ops.kds_item_set(c, USER, k, kcat_id, a, "R")
+            ticket = next(t for t in ops.kds_tickets(c) if t["kotId"] == k)
+            by_item = {i["itemId"]: i["status"] for i in ticket["items"]}
+            assert ticket["status"] == "C" and by_item[a] == "R" and by_item[b] == "C" and by_item[d] == "C"
+
+            # the table's order-panel view must see the same per-item split
+            order = ops.open_kots(c, [tbl])
+            kds = ops.kds_status_map(c, [k])
+            item_kds = ops.kds_item_status_map(c, [k])
+            lines = {l["ItemID"]: ops.item_kds_status(item_kds.get((k, l["ItemID"])),
+                                                       ops.kot_kds_status(kds.get((k, l["KCatID"] or 0)), order[0]["AddedOn"]))
+                     for l in order[0]["lines"]}
+            assert lines[a] == "R" and lines[b] == "C" and lines[d] == "C"
+
+            # advance the remaining two individually: the ticket's own status flips to Ready only once every item is
+            ops.kds_item_set(c, USER, k, kcat_id, b, "R")
+            assert next(t for t in ops.kds_tickets(c) if t["kotId"] == k)["status"] == "C"
+            ops.kds_item_set(c, USER, k, kcat_id, d, "R")
+            ticket = next(t for t in ops.kds_tickets(c) if t["kotId"] == k)
+            assert ticket["status"] == "R" and {i["status"] for i in ticket["items"]} == {"R"}
+
+            # serve them one by one: the ticket is still on the (include_done) board until the LAST one is served
+            ops.kds_item_set(c, USER, k, kcat_id, a, "S")
+            ops.kds_item_set(c, USER, k, kcat_id, b, "S")
+            # 2 of 3 served: the ticket is still Ready (not every item served yet) and still on the live board
+            assert next(t for t in ops.kds_tickets(c) if t["kotId"] == k)["status"] == "R"
+            ops.kds_item_set(c, USER, k, kcat_id, d, "S")
+            assert next(t for t in ops.kds_tickets(c, include_done=True) if t["kotId"] == k)["status"] == "S"
+            assert not [t for t in ops.kds_tickets(c) if t["kotId"] == k]   # bumped off the live board
+
+            # a second KOT: serve_table (bulk/legacy path) must cascade Served down to every item
+            k2 = ops.create_kot(c, USER, tbl, 1, 2, [{"itemId": a, "qty": 1}, {"itemId": b, "qty": 1}])["kotId"]
+            ops.kds_set(c, USER, k2, kcat_id, "R")
+            ops.serve_table(c, USER, tbl)
+            item_pins = ops.kds_item_status_map(c, [k2])
+            assert item_pins[(k2, a)]["Status"] == "S" and item_pins[(k2, b)]["Status"] == "S"
+        finally:
+            tx.rollback()
+    with read() as c:  # nothing was kept
+        assert not one(c, "SELECT KOTID FROM TrnHdrKOT WHERE KOTID=:k", k=k)
+
+
 def test_table_status_changes_rolled_back():
     eng = get_engine()
     with eng.connect() as c:

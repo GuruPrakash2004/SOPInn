@@ -94,6 +94,7 @@ export default function Stage() {
         gl={{ antialias: false, powerPreference: 'high-performance', stencil: false, preserveDrawingBuffer: false }}
         camera={{ fov: 38, near: 0.1, far: 600, position: [1.6, 1.75, 12.5] }}
         onCreated={({ gl }) => { gl.outputColorSpace = THREE.SRGBColorSpace }}
+        onPointerMissed={() => useStage.getState().select(null)}
       >
         {/* step quality down only on sustained low frame rates (not while assets stream in) */}
         <PerformanceMonitor

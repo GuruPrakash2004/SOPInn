@@ -102,10 +102,6 @@ export default function FloorScene() {
       {grand ? <GrandFloor mats={mats} lights={lights} light={light} /> : <HallFloor floor={floor} bounds={bounds} mats={mats} lights={lights} light={light} />}
       <TablesLayer tables={onFloor} mats={mats} light={light} labelScale={fitDist * 0.6} />
       <Waiters tables={onFloor} waiters={waiters} router={router} lastKot={lastKot} mats={mats} />
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[center.x, -0.03, center.z]} onClick={() => useStage.getState().select(null)}>
-        <planeGeometry args={[span * 4, span * 4]} />
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
-      </mesh>
       <OrbitControls
         ref={controls} enableDamping dampingFactor={0.08} screenSpacePanning={false}
         minDistance={8} maxDistance={span * 3.2} maxPolarAngle={1.25} minPolarAngle={0}

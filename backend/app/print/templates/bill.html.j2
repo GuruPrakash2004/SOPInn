@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  @page { size: 80mm 1000mm; margin: 0; }
+  body { margin: 0; padding: 10px 12px; font-family: "Consolas", monospace; font-size: 13px; color: #000; }
+  .center { text-align: center; }
+  h1 { font-size: 15px; margin: 0 0 2px; }
+  .addr { font-size: 11px; margin: 0; }
+  .meta { font-size: 11px; margin: 6px 0; }
+  hr { border: none; border-top: 1px dashed #000; margin: 6px 0; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 1px 0; vertical-align: top; }
+  .qty { width: 26px; }
+  .amt { width: 60px; text-align: right; }
+  .tot td { font-weight: bold; }
+  .right { text-align: right; }
+</style>
+</head>
+<body>
+  <div class="center">
+    <h1>{{ company.CompName or "" }}</h1>
+    {% if company.Address1 %}<p class="addr">{{ company.Address1 }}</p>{% endif %}
+    {% if company.PhNo %}<p class="addr">Ph: {{ company.PhNo }}</p>{% endif %}
+    {% if company.GSTNO %}<p class="addr">GSTIN: {{ company.GSTNO }}</p>{% endif %}
+  </div>
+  <div class="meta">Table {{ table_code }} &middot; KOT {{ kot_no_string }} &middot; Pax {{ pax }}</div>
+  <hr>
+  <table>
+    {% for l in lines %}
+    <tr>
+      <td class="qty">{{ l.SVTPRODQTY | round(0, 'floor') | int }}</td>
+      <td>{{ l.ItemName }}</td>
+      <td class="amt">{{ "%.2f"|format(l.SVTPRODAMOUNT) }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <hr>
+  <table>
+    {% for f in totalFields %}
+      {% set v = header.get(f.code) %}
+      {% if v is number and v and f.code not in ('INVVALUE',) %}
+      <tr><td>{{ f.caption }}</td><td class="right">{{ "%.2f"|format(v) }}</td></tr>
+      {% endif %}
+    {% endfor %}
+    <tr class="tot"><td>Total</td><td class="right">{{ "%.2f"|format(header.get('INVVALUE', 0)) }}</td></tr>
+  </table>
+  <hr>
+  <div class="center">Thank you, visit again!</div>
+</body>
+</html>
